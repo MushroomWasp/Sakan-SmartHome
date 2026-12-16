@@ -1,0 +1,279 @@
+# UML Class Diagram — Smart Home Automation & Energy Management System
+
+This document provides the **full architectural UML Class Diagram** showing the major components, relationships, and concrete participants across all **11 implemented GoF Design Patterns** (2 Creational, 4 Structural, 5 Behavioral).
+
+---
+
+## 1. Complete Integrated UML Class Diagram
+
+```mermaid
+classDiagram
+    %% ==================== FACADE ====================
+    class SmartHomeFacade {
+        -eventBus: EventSubject
+        -factories: Map~BrandName, IDeviceFactory~
+        -invoker: CommandInvoker
+        -alertMonitor: AlertMonitor
+        +registerDevice(params) ISmartDevice
+        +setComponentPower(id, turnOn) string
+        +activateScene(sceneId) string
+        +createAutomationRule(params) AutomationRule
+        +updateSensorReading(sensorId, val) string
+        +switchEnergyPolicy(policy) string
+    }
+
+    %% ==================== COMPOSITE & PROXY ====================
+    class IDeviceComponent {
+        <<interface>>
+        +getId() string
+        +getName() string
+        +turnOn() string
+        +turnOff() string
+        +getPowerUsage() number
+        +getDevices() ISmartDevice[]
+    }
+
+    class DeviceGroup {
+        -children: IDeviceComponent[]
+        +level: GroupLevel
+        +add(component: IDeviceComponent) void
+        +remove(id: string) void
+        +turnOn() string
+        +turnOff() string
+        +getPowerUsage() number
+    }
+
+    class DeviceAccessProxy {
+        -realComponent: IDeviceComponent
+        -getActiveUser() UserAccount
+        +canControl() boolean
+        +turnOn() string
+        +turnOff() string
+    }
+
+    class ISmartDevice {
+        <<interface>>
+        +brand: BrandName
+        +category: DeviceCategory
+        +isOn() boolean
+        +getStatusName() DeviceStatusName
+        +setState(state: IDeviceState) void
+    }
+
+    class BaseDevice {
+        <<abstract>>
+        #state: IDeviceState
+        #eventBus: EventSubject
+        +turnOn() string
+        +turnOff() string
+        +setState(state: IDeviceState) void
+    }
+
+    IDeviceComponent <|.. DeviceGroup
+    IDeviceComponent <|.. DeviceAccessProxy
+    IDeviceComponent <|.. ISmartDevice
+    ISmartDevice <|.. BaseDevice
+    DeviceGroup o-- IDeviceComponent : children
+    DeviceAccessProxy --> IDeviceComponent : protects
+
+    %% ==================== STATE ====================
+    class IDeviceState {
+        <<interface>>
+        +getStatusName() DeviceStatusName
+        +turnOn(device: ISmartDevice) string
+        +turnOff(device: ISmartDevice) string
+    }
+    class OnlineState
+    class OfflineState
+    class FaultState
+
+    IDeviceState <|.. OnlineState
+    IDeviceState <|.. OfflineState
+    IDeviceState <|.. FaultState
+    BaseDevice *-- IDeviceState : currentState
+
+    %% ==================== ABSTRACT FACTORY & ADAPTER ====================
+    class IDeviceFactory {
+        <<interface>>
+        +createLight(id, name, roomId) ILightDevice
+        +createThermostat(id, name, roomId) IThermostatDevice
+        +createPlug(id, name, roomId) IPlugDevice
+        +createSensor(id, name, roomId, kind) ISensorDevice
+    }
+    class BrandADeviceFactory
+    class BrandBDeviceFactory
+
+    IDeviceFactory <|.. BrandADeviceFactory
+    IDeviceFactory <|.. BrandBDeviceFactory
+
+    class BrandALightAdapter {
+        -vendorLight: BrandAVendorLight
+    }
+    class BrandBThermostatAdapter {
+        -vendorThermo: BrandBVendorThermostat
+        +setTemperatureCelsius(c) string
+    }
+    class BrandAVendorLight {
+        +switchLight(on: boolean) void
+        +setDimPercent(p: number) void
+    }
+    class BrandBVendorThermostat {
+        +toggleRunning(flag: boolean) void
+        +setFahrenheit(f: number) void
+    }
+    class SensorDeviceAdapter {
+        -vendorSensor: VendorSensorUnit
+        +updateReading(val: number) string
+    }
+
+    BaseDevice <|-- BrandALightAdapter
+    BaseDevice <|-- BrandBThermostatAdapter
+    BaseDevice <|-- SensorDeviceAdapter
+    BrandALightAdapter --> BrandAVendorLight : adapts
+    BrandBThermostatAdapter --> BrandBVendorThermostat : adapts
+    BrandADeviceFactory ..> BrandALightAdapter : creates
+    BrandBDeviceFactory ..> BrandBThermostatAdapter : creates
+
+    %% ==================== COMMAND ====================
+    class ICommand {
+        <<interface>>
+        +execute() string
+        +undo() string
+        +getDescription() string
+    }
+    class TurnOnCommand
+    class TurnOffCommand
+    class SetBrightnessCommand
+    class SetTemperatureCommand
+    class SceneMacroCommand {
+        -commands: ICommand[]
+        +execute() string
+        +undo() string
+    }
+    class CommandInvoker {
+        -history: ExecutionRecord[]
+        -undoStack: ICommand[]
+        +executeCommand(cmd: ICommand, actor: string) ExecutionRecord
+        +undoLast(actor: string) ExecutionRecord
+    }
+
+    ICommand <|.. TurnOnCommand
+    ICommand <|.. TurnOffCommand
+    ICommand <|.. SetBrightnessCommand
+    ICommand <|.. SetTemperatureCommand
+    ICommand <|.. SceneMacroCommand
+    SceneMacroCommand o-- ICommand : subCommands
+    CommandInvoker --> ICommand : invokes
+    TurnOnCommand --> IDeviceComponent : receiver
+
+    %% ==================== BUILDER ====================
+    class AutomationRule {
+        +name: string
+        +sensorCondition: SensorCondition
+        +scheduleTime: string
+        +actionCommand: ICommand
+        +matchesSensorEvent(e) boolean
+    }
+    class AutomationRuleBuilder {
+        +setName(name) AutomationRuleBuilder
+        +whenSensor(id, name, op, val) AutomationRuleBuilder
+        +onDailySchedule(time) AutomationRuleBuilder
+        +thenExecute(cmd) AutomationRuleBuilder
+        +build() AutomationRule
+    }
+    class AutomationEngine {
+        -rules: AutomationRule[]
+        +update(event: SmartHomeEvent) void
+        +triggerScheduledTime(time) number
+    }
+
+    AutomationRuleBuilder ..> AutomationRule : builds
+    AutomationEngine o-- AutomationRule
+    AutomationEngine --> CommandInvoker : dispatches
+
+    %% ==================== OBSERVER & CHAIN OF RESPONSIBILITY ====================
+    class ISubject {
+        <<interface>>
+        +subscribe(obs: IObserver) void
+        +notify(event: SmartHomeEvent) void
+    }
+    class EventSubject
+    class IObserver {
+        <<interface>>
+        +update(event: SmartHomeEvent) void
+    }
+
+    ISubject <|.. EventSubject
+    EventSubject --> IObserver : notifies
+    IObserver <|.. AutomationEngine
+    IObserver <|.. AlertMonitor
+    BaseDevice --> EventSubject : publishes
+
+    class AlertMonitor {
+        -headHandler: AlertHandler
+        +update(event: SmartHomeEvent) void
+        +raiseAlert(urgency, title, details) AlertRecord
+    }
+    class AlertHandler {
+        <<abstract>>
+        #nextHandler: AlertHandler
+        +setNext(h: AlertHandler) AlertHandler
+        +handle(urgency, title, details) AlertRecord
+    }
+    class InfoAlertHandler
+    class WarningAlertHandler
+    class CriticalAlertHandler
+
+    AlertMonitor --> AlertHandler : starts chain
+    AlertHandler <|-- InfoAlertHandler
+    AlertHandler <|-- WarningAlertHandler
+    AlertHandler <|-- CriticalAlertHandler
+    AlertHandler --> AlertHandler : nextHandler
+
+    %% ==================== STRATEGY ====================
+    class IEnergyStrategy {
+        <<interface>>
+        +applyPolicy(devices: ISmartDevice[]) string
+        +estimateDailyKwh(watts: number) number
+    }
+    class ComfortEnergyStrategy
+    class EcoEnergyStrategy
+    class AwayEnergyStrategy
+    class EnergyManager {
+        -activeStrategy: IEnergyStrategy
+        +setStrategy(name, devices) string
+        +comparePolicies(watts) PolicyComparisonRow[]
+    }
+
+    IEnergyStrategy <|.. ComfortEnergyStrategy
+    IEnergyStrategy <|.. EcoEnergyStrategy
+    IEnergyStrategy <|.. AwayEnergyStrategy
+    EnergyManager o-- IEnergyStrategy : activeStrategy
+
+    %% ==================== FACADE LINKS ====================
+    SmartHomeFacade --> IDeviceFactory
+    SmartHomeFacade --> DeviceGroup
+    SmartHomeFacade --> DeviceAccessProxy
+    SmartHomeFacade --> CommandInvoker
+    SmartHomeFacade --> AutomationRuleBuilder
+    SmartHomeFacade --> AlertMonitor
+    SmartHomeFacade --> EnergyManager
+```
+
+---
+
+## 2. Pattern Participants Quick Reference
+
+| # | GoF Pattern | Category | Source File | Concrete Participants |
+| :- | :--- | :--- | :--- | :--- |
+| 1 | **Abstract Factory** | Creational | `src/domain/factories/DeviceFactories.ts` | `IDeviceFactory`, `BrandADeviceFactory`, `BrandBDeviceFactory` |
+| 2 | **Builder** | Creational | `src/domain/builder/AutomationRuleBuilder.ts` | `AutomationRuleBuilder`, `AutomationRule` |
+| 3 | **Adapter** | Structural | `src/domain/adapters/DeviceAdapters.ts` | `BrandALightAdapter`, `BrandBLightAdapter`, `BrandAThermostatAdapter`, `BrandBThermostatAdapter`, `BrandAPlugAdapter`, `BrandBPlugAdapter`, `SensorDeviceAdapter` + Adaptees in `VendorDevices.ts` |
+| 4 | **Composite** | Structural | `src/domain/composite/DeviceComposite.ts` | `IDeviceComponent`, `DeviceGroup` (Home/Floor/Room/Group), `BaseDevice` |
+| 5 | **Proxy (Protection)** | Structural | `src/domain/proxy/DeviceAccessProxy.ts` | `DeviceAccessProxy`, `IDeviceComponent`, `UserAccount` |
+| 6 | **Facade** | Structural | `src/domain/SmartHomeFacade.ts` | `SmartHomeFacade` |
+| 7 | **Command** | Behavioral | `src/domain/commands/Commands.ts` | `ICommand`, `TurnOnCommand`, `TurnOffCommand`, `SetBrightnessCommand`, `SetTemperatureCommand`, `SceneMacroCommand`, `CommandInvoker` |
+| 8 | **Observer** | Behavioral | `src/domain/observer/Observer.ts` | `ISubject`, `EventSubject`, `IObserver`, `AutomationEngine`, `AlertMonitor` |
+| 9 | **Strategy** | Behavioral | `src/domain/strategy/EnergyStrategy.ts` | `IEnergyStrategy`, `ComfortEnergyStrategy`, `EcoEnergyStrategy`, `AwayEnergyStrategy`, `EnergyManager` |
+| 10 | **Chain of Responsibility** | Behavioral | `src/domain/chain/AlertChain.ts` | `AlertHandler`, `InfoAlertHandler`, `WarningAlertHandler`, `CriticalAlertHandler` |
+| 11 | **State** | Behavioral | `src/domain/states/DeviceState.ts` | `IDeviceState`, `OnlineState`, `OfflineState`, `FaultState` |
