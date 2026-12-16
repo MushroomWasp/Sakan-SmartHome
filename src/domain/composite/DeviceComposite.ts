@@ -1,0 +1,135 @@
+// ============================================================================
+// GoF Pattern: COMPOSITE (Structural) — Base Leaf & Composite Group
+// Purpose: Lets users organize devices into Home -> Floors -> Rooms -> Groups
+//          and run one action (turnOn, turnOff, getPowerUsage) on all of them.
+// ============================================================================
+
+import { EventSubject } from '../observer/Observer';
+import { OnlineState, type DeviceStatusName, type IDeviceState } from '../states/DeviceState';
+import type {
+  BrandName,
+  DeviceCategory,
+  IDeviceComponent,
+  ISmartDevice,
+} from './IDeviceComponent';
+
+export abstract class BaseDevice implements ISmartDevice {
+  protected state: IDeviceState = new OnlineState();
+
+  constructor(
+    protected readonly id: string,
+    protected readonly name: string,
+    public readonly brand: BrandName,
+    public readonly category: DeviceCategory,
+    public roomId: string,
+    protected readonly eventBus: EventSubject
+  ) {}
+
+  public getId(): string {
+    return this.id;
+  }
+
+  public getName(): string {
+    return this.name;
+  }
+
+  public getStatusName(): DeviceStatusName {
+    return this.state.getStatusName();
+  }
+
+  public setState(newState: IDeviceState): void {
+    this.state = newState;
+    const status = newState.getStatusName();
+    this.eventBus.notify({
+      type: status === 'Fault' ? 'DEVICE_FAULT' : 'DEVICE_CHANGED',
+      sourceId: this.id,
+      sourceName: this.name,
+      roomId: this.roomId,
+      message: `${this.name} status changed to ${status}.`,
+      timestamp: new Date().toLocaleTimeString(),
+    });
+  }
+
+  public turnOn(): string {
+    const result = this.state.turnOn(this);
+    this.notifyChange(result);
+    return result;
+  }
+
+  public turnOff(): string {
+    const result = this.state.turnOff(this);
+    this.notifyChange(result);
+    return result;
+  }
+
+  public getDevices(): ISmartDevice[] {
+    return [this];
+  }
+
+  protected notifyChange(message: string): void {
+    this.eventBus.notify({
+      type: 'DEVICE_CHANGED',
+      sourceId: this.id,
+      sourceName: this.name,
+      roomId: this.roomId,
+      message,
+      timestamp: new Date().toLocaleTimeString(),
+    });
+  }
+
+  public abstract isOn(): boolean;
+  public abstract performTurnOn(): void;
+  public abstract performTurnOff(): void;
+  public abstract getPowerUsage(): number;
+  public abstract getSummary(): string;
+}
+
+export type GroupLevel = 'Home' | 'Floor' | 'Room' | 'Group';
+
+export class DeviceGroup implements IDeviceComponent {
+  private children: IDeviceComponent[] = [];
+
+  constructor(
+    private readonly id: string,
+    private readonly name: string,
+    public readonly level: GroupLevel
+  ) {}
+
+  public getId(): string {
+    return this.id;
+  }
+
+  public getName(): string {
+    return this.name;
+  }
+
+  public add(component: IDeviceComponent): void {
+    this.children.push(component);
+  }
+
+  public remove(componentId: string): void {
+    this.children = this.children.filter((c) => c.getId() !== componentId);
+  }
+
+  public getChildren(): IDeviceComponent[] {
+    return this.children;
+  }
+
+  public turnOn(): string {
+    this.children.forEach((child) => child.turnOn());
+    return `Turned ON all devices in ${this.level} "${this.name}".`;
+  }
+
+  public turnOff(): string {
+    this.children.forEach((child) => child.turnOff());
+    return `Turned OFF all devices in ${this.level} "${this.name}".`;
+  }
+
+  public getPowerUsage(): number {
+    return this.children.reduce((sum, child) => sum + child.getPowerUsage(), 0);
+  }
+
+  public getDevices(): ISmartDevice[] {
+    return this.children.flatMap((child) => child.getDevices());
+  }
+}
