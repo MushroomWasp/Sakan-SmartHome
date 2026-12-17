@@ -1,11 +1,14 @@
 import type {
   ILightDevice,
+  IPlugDevice,
   ISmartDevice,
   IThermostatDevice,
 } from '../composite/IDeviceComponent';
 import { AC } from '../DeviceLimits';
 
 export type EnergyPolicyName = 'Comfort' | 'Eco' | 'Away';
+export const ACTIVE_HOURS = 10;
+export const RATE_PER_KWH = 0.15;
 
 export interface IEnergyStrategy {
   readonly name: EnergyPolicyName;
@@ -14,48 +17,109 @@ export interface IEnergyStrategy {
   estimateDailyKwh(devices: ISmartDevice[]): number;
 }
 
-export const ACTIVE_HOURS = 10;
-export const RATE_PER_KWH = 0.15;
+type Setting = { on: boolean; brightness?: number; celsius?: number };
+type History = WeakMap<ISmartDevice, { reference: Setting; applied: Setting }>;
 
-type Setting = { brightness: number } | { celsius: number } | 'off' | undefined;
+function read(device: ISmartDevice): Setting {
+  const on = device.isOn();
+  if (device.category === 'Light')
+    return { on, brightness: (device as ILightDevice).getBrightness() };
+  if (device.category === 'Thermostat')
+    return {
+      on,
+      celsius: (device as IThermostatDevice).getTemperatureCelsius(),
+    };
+  return { on };
+}
+
+function equal(a: Setting, b: Setting) {
+  return (
+    a.on === b.on && a.brightness === b.brightness && a.celsius === b.celsius
+  );
+}
+
+// Keep the scale tied to the installed devices, including those switched off by Away.
+export function ratedWatts(device: ISmartDevice) {
+  if (device.category === 'Light')
+    return (device as ILightDevice).wattsAtBrightness(100);
+  if (device.category === 'Thermostat') {
+    const ac = device as IThermostatDevice;
+    return Math.max(
+      ac.wattsAtTemperature(AC.min),
+      ac.wattsAtTemperature(AC.max),
+    );
+  }
+  if (device.category === 'Plug') return (device as IPlugDevice).getLoadWatts();
+  return device.getPowerUsage(); // Sensors are never switched by energy policies.
+}
+
+function expectedWatts(device: ISmartDevice, target: Setting) {
+  if (!target.on) return 0;
+  if (target.brightness !== undefined)
+    return (device as ILightDevice).wattsAtBrightness(target.brightness);
+  if (target.celsius !== undefined)
+    return (device as IThermostatDevice).wattsAtTemperature(target.celsius);
+  return (device as IPlugDevice).getLoadWatts();
+}
 
 abstract class EnergyStrategy implements IEnergyStrategy {
   abstract readonly name: EnergyPolicyName;
   abstract readonly description: string;
-  protected abstract setting(device: ISmartDevice): Setting;
+  constructor(private readonly history: History = new WeakMap()) {}
+  protected abstract setting(reference: Setting): Setting;
+
+  // A policy change is reversible. Manual and scene edits become the new
+  // reference for that device only. Previews never write to this history.
+  private plan(device: ISmartDevice) {
+    if (
+      device.getStatusName() !== 'Online' ||
+      device.category === 'Sensor' ||
+      device.product?.keepPowered
+    )
+      return;
+    const current = read(device);
+    const previous = this.history.get(device);
+    const reference =
+      previous && equal(previous.applied, current)
+        ? previous.reference
+        : current;
+    return { current, reference, target: this.setting(reference) };
+  }
 
   public applyPolicy(devices: ISmartDevice[]): string {
     for (const device of devices) {
-      if (device.getStatusName() !== 'Online') continue;
-      const target = this.setting(device);
-      if (target === 'off') {
-        device.turnOff();
-      } else if (target) {
-        if (!device.isOn()) device.turnOn();
-        if ('brightness' in target) {
-          (device as ILightDevice).setBrightness(target.brightness);
-        } else {
-          (device as IThermostatDevice).setTemperatureCelsius(target.celsius);
-        }
+      const plan = this.plan(device);
+      if (!plan) continue;
+      const { current, reference, target } = plan;
+      if (target.on !== current.on) {
+        if (target.on) device.turnOn();
+        else device.turnOff();
       }
+      if (
+        target.on &&
+        target.brightness !== undefined &&
+        target.brightness !== current.brightness
+      ) {
+        (device as ILightDevice).setBrightness(target.brightness);
+      }
+      if (
+        target.on &&
+        target.celsius !== undefined &&
+        target.celsius !== current.celsius
+      ) {
+        (device as IThermostatDevice).setTemperatureCelsius(target.celsius);
+      }
+      this.history.set(device, { reference, applied: read(device) });
     }
     return `Applied ${this.name}. ${this.description}`;
   }
 
-  // Preview the very same settings without changing devices or sending events.
   public estimateDailyKwh(devices: ISmartDevice[]): number {
-    const watts = devices.reduce((total, device) => {
-      const target =
-        device.getStatusName() === 'Online' ? this.setting(device) : undefined;
-      if (!target) return total + device.getPowerUsage();
-      if (target === 'off') return total;
-      if ('brightness' in target) {
-        return (
-          total + (device as ILightDevice).wattsAtBrightness(target.brightness)
-        );
-      }
+    const watts = devices.reduce((sum, device) => {
+      const plan = this.plan(device);
       return (
-        total + (device as IThermostatDevice).wattsAtTemperature(target.celsius)
+        sum +
+        (plan ? expectedWatts(device, plan.target) : device.getPowerUsage())
       );
     }, 0);
     return (watts * ACTIVE_HOURS) / 1000;
@@ -65,54 +129,43 @@ abstract class EnergyStrategy implements IEnergyStrategy {
 export class ComfortEnergyStrategy extends EnergyStrategy {
   readonly name = 'Comfort';
   readonly description =
-    'Turns on lights at 100% and sets all AC units to 21°C.';
-
-  protected setting(device: ISmartDevice): Setting {
-    if (device.category === 'Light') return { brightness: 100 };
-    if (device.category === 'Thermostat') return { celsius: 21 };
+    'Turns lights up to 100% and sets AC units to 21°C. Restores saved plug states.';
+  protected setting(base: Setting): Setting {
+    if (base.brightness !== undefined) return { on: true, brightness: 100 };
+    if (base.celsius !== undefined) return { on: true, celsius: 21 };
+    return base;
   }
 }
 
-function efficientTarget(device: IThermostatDevice, target: number): Setting {
-  const current = device.getTemperatureCelsius();
-  // A saving policy should never move the setpoint farther from the minimum.
-  if (Math.abs(current - AC.lowestPower) > Math.abs(target - AC.lowestPower)) {
-    return { celsius: target };
+function efficientAC(base: Setting, celsius: number): Setting {
+  // Respect a manual setting that's already closer to minimum consumption.
+  if (
+    base.on &&
+    base.celsius !== undefined &&
+    Math.abs(base.celsius - AC.lowestPower) > Math.abs(celsius - AC.lowestPower)
+  ) {
+    return { on: true, celsius };
   }
+  return base;
 }
 
 export class EcoEnergyStrategy extends EnergyStrategy {
   readonly name = 'Eco';
   readonly description =
-    'Caps active lights at 65%. Sets running AC units to 25°C if it reduces power.';
-
-  protected setting(device: ISmartDevice): Setting {
-    if (!device.isOn()) return;
-    if (device.category === 'Light') {
-      return {
-        brightness: Math.min((device as ILightDevice).getBrightness(), 65),
-      };
-    }
-    if (device.category === 'Thermostat')
-      return efficientTarget(device as IThermostatDevice, 25);
+    'Caps lights at 65%, targets 25°C when it saves power and restores saved plug states.';
+  protected setting(base: Setting): Setting {
+    if (base.brightness !== undefined)
+      return { ...base, brightness: Math.min(base.brightness, 65) };
+    return efficientAC(base, 25);
   }
 }
 
 export class AwayEnergyStrategy extends EnergyStrategy {
   readonly name = 'Away';
   readonly description =
-    'Turns off lights and nonessential plugs. Sets running AC units to 28°C if it reduces power.';
-
-  protected setting(device: ISmartDevice): Setting {
-    if (!device.isOn()) return;
-    if (
-      device.category === 'Light' ||
-      (device.category === 'Plug' && !device.product?.keepPowered)
-    ) {
-      return 'off';
-    }
-    if (device.category === 'Thermostat')
-      return efficientTarget(device as IThermostatDevice, 28);
+    'Switches off lights and nonessential plugs. Targets 28°C when it saves power.';
+  protected setting(base: Setting): Setting {
+    return base.celsius === undefined ? { on: false } : efficientAC(base, 28);
   }
 }
 
@@ -126,18 +179,16 @@ export interface PolicyComparisonRow {
 }
 
 export class EnergyManager {
+  private readonly history: History = new WeakMap();
   private readonly strategies: Record<EnergyPolicyName, IEnergyStrategy> = {
-    Comfort: new ComfortEnergyStrategy(),
-    Eco: new EcoEnergyStrategy(),
-    Away: new AwayEnergyStrategy(),
+    Comfort: new ComfortEnergyStrategy(this.history),
+    Eco: new EcoEnergyStrategy(this.history),
+    Away: new AwayEnergyStrategy(this.history),
   };
-
   private activeStrategy: IEnergyStrategy = this.strategies.Comfort;
-
   public getActiveStrategy(): IEnergyStrategy {
     return this.activeStrategy;
   }
-
   public setStrategy(
     policyName: EnergyPolicyName,
     devices: ISmartDevice[],
@@ -145,7 +196,6 @@ export class EnergyManager {
     this.activeStrategy = this.strategies[policyName];
     return this.activeStrategy.applyPolicy(devices);
   }
-
   public comparePolicies(devices: ISmartDevice[]): PolicyComparisonRow[] {
     const comfortKwh = this.strategies.Comfort.estimateDailyKwh(devices);
     return Object.values(this.strategies).map((strategy) => {

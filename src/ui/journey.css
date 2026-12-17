@@ -1,0 +1,623 @@
+[data-chapter='0'] {
+  --ink: #103432;
+  --deep: #087b68;
+  --glint: #c8fc83;
+  --sky: #9bf0c8;
+}
+[data-chapter='1'] {
+  --ink: #312653;
+  --deep: #655095;
+  --glint: #ffcd9c;
+  --sky: #ee9c91;
+  --sun: #ffdb98;
+}
+[data-chapter='2'] {
+  --ink: #103054;
+  --deep: #215e9a;
+  --glint: #97f5ff;
+  --sky: #69cbee;
+  --sun: #cdfaff;
+}
+[data-chapter='3'] {
+  --ink: #352063;
+  --deep: #753ab2;
+  --glint: #ffccfc;
+  --sky: #df97ef;
+  --sun: #ffdfdc;
+}
+[data-chapter='4'] {
+  --ink: #132647;
+  --deep: #255486;
+  --glint: #a7eaf7;
+  --sky: #5399b5;
+  --sun: #d0fff4;
+}
+[data-chapter='5'] {
+  --ink: #093d3a;
+  --deep: #128778;
+  --glint: #d9ff80;
+  --sky: #80dcb3;
+  --sun: #fff197;
+}
+[data-chapter='6'] {
+  --ink: #542940;
+  --deep: #b24759;
+  --glint: #ffdcad;
+  --sky: #ffae78;
+  --sun: #fff0b2;
+}
+.shell {
+  background:
+    linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--sky) 14%, #fff),
+      transparent 630px
+    ),
+    var(--paper);
+  min-height: 100dvh;
+  --blue: var(--deep);
+}
+.shell .logo {
+  gap: 6px;
+  color: #103b35;
+  letter-spacing: -1.46px;
+  font-size: 26px;
+}
+.logo img {
+  transition: transform 0.55s cubic-bezier(0.2, 0.72, 0.22, 1.38);
+}
+.logo:hover img {
+  transform: rotate(-10deg) scale(1.08);
+}
+.shell nav button[aria-current],
+.shell .primary,
+.shell .sectionTitle .primary {
+  background: var(--ink);
+}
+.shell nav button[aria-current] svg {
+  color: var(--glint);
+}
+.read-progress {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  transform-origin: left;
+  background: linear-gradient(90deg, var(--deep), var(--sky));
+  transform: scaleX(0);
+}
+.shell main {
+  padding-bottom: 26px;
+}
+.chapter-banner {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  margin: 22px 0;
+  padding: 26px clamp(26px, 3.2vw, 58px);
+  border-radius: 28px;
+  min-height: clamp(175px, 14vw, 217px);
+  color: white;
+  background: linear-gradient(
+    109deg,
+    var(--ink),
+    var(--deep) 44%,
+    var(--sky) 79%
+  );
+}
+.chapter-heading h1 {
+  outline: none;
+}
+.chapter-banner h1 {
+  font-size: clamp(38px, 3.8vw, 63px);
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.057em;
+  margin: 8px 0 17px;
+}
+.chapter-place,
+.chapter-data,
+.page-end,
+.page-end button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.chapter-place {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-weight: 800;
+  color: var(--glint);
+}
+.chapter-data {
+  font-size: 14px;
+  font-weight: 650;
+}
+.chapter-data span + span:before {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  margin: 0 10px 2px 0;
+  background: var(--glint);
+}
+.chapter-banner .pattern-toggle {
+  position: absolute;
+  top: 17px;
+  right: 18px;
+  padding: 8px 14px;
+  font-size: 12px;
+  border: 1px solid #ffffff40;
+  border-radius: 26px;
+  background: color-mix(in srgb, var(--ink) 73%, transparent);
+  backdrop-filter: blur(16px);
+  color: white;
+}
+.chapter-banner .pattern-toggle:hover {
+  background: var(--ink);
+}
+.landscape {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: auto;
+  height: 103%;
+  mask-image: linear-gradient(to right, transparent, #000 32%);
+  z-index: -1;
+  pointer-events: none;
+}
+.wind-rotor {
+  animation: rotate-sails 17s linear infinite;
+}
+.high-clouds {
+  animation: drift 14s ease-in-out infinite alternate;
+}
+.lighthouse-beam {
+  animation: sweep 5s ease-in-out infinite alternate;
+}
+.beacon-wave {
+  animation: signal-pulse 3.7s ease-out infinite;
+}
+.beacon-wave:last-child {
+  animation-delay: 0.42s;
+}
+.front-ridge {
+  animation: horizon 0.94s cubic-bezier(0.19, 1, 0.22, 1);
+}
+.distant-ridge {
+  animation: horizon 1.23s cubic-bezier(0.19, 1, 0.22, 1);
+}
+.sky-orbit {
+  animation: sunrise 1.25s cubic-bezier(0.19, 1, 0.22, 1);
+}
+@keyframes rotate-sails {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes drift {
+  from {
+    transform: translateX(-25px);
+  }
+  to {
+    transform: translateX(30px);
+  }
+}
+@keyframes sweep {
+  from {
+    opacity: 0.16;
+    transform: rotate(-11deg);
+  }
+  to {
+    opacity: 0.53;
+    transform: rotate(8deg);
+  }
+}
+@keyframes signal-pulse {
+  50% {
+    opacity: 0.15;
+  }
+}
+@keyframes horizon {
+  from {
+    transform: translateY(55px);
+  }
+}
+@keyframes sunrise {
+  from {
+    transform: translateY(90px);
+    opacity: 0.2;
+  }
+}
+.shell .page > .space-y-6 > :is(section, form) {
+  box-shadow: 0 10px 32px -24px color-mix(in srgb, var(--ink) 35%, transparent);
+  border-color: color-mix(in srgb, var(--ink) 11%, white);
+}
+.shell .page :is(h2, h3) > svg {
+  color: var(--deep);
+}
+.shell .page h2:not(.tour-info h2) {
+  color: var(--ink);
+}
+.shell .page :is(input, select):focus-visible {
+  outline-color: var(--deep);
+}
+.shell .page .scene-list article {
+  background: linear-gradient(
+    145deg,
+    #fff,
+    color-mix(in srgb, var(--sky) 15%, white)
+  );
+  border-color: color-mix(in srgb, var(--deep) 15%, #fff);
+}
+.shell .page .scene-list article:nth-child(3n + 1) {
+  --sky: #bba0fb;
+}
+.shell .page .scene-list article:nth-child(3n + 2) {
+  --sky: #76ddcf;
+}
+.shell .page :is(.device, .scene-list article) {
+  transition:
+    transform 0.32s,
+    box-shadow 0.32s;
+}
+@media (hover: hover) {
+  .shell .page :is(.device, .scene-list article):hover {
+    transform: translateY(-4px);
+    box-shadow: 0 14px 32px -18px #0e362a40;
+  }
+}
+.page-end {
+  margin: 30px 0 0;
+  padding: 19px 0 0;
+  border-top: 1px solid #192c321a;
+  justify-content: space-between;
+}
+.page-end button {
+  color: var(--ink);
+  font-weight: 700;
+  border-radius: 36px;
+  padding: 14px 18px;
+}
+.page-end .chapter-next {
+  margin-left: auto;
+  color: white;
+  background: linear-gradient(115deg, var(--ink), var(--deep));
+  min-width: min(100%, 360px);
+  gap: 12px;
+}
+.chapter-next svg:first-child {
+  color: var(--glint);
+}
+.chapter-next span {
+  font-weight: 550;
+  font-size: 13px;
+}
+.chapter-next strong {
+  margin-left: auto;
+  font-size: 16px;
+}
+.chapter-prev:hover {
+  background: #fff;
+}
+.chapter-next:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 24px -13px var(--deep);
+}
+
+/* Let the selected tab travel independently of the page content. */
+@media (min-width: 1041px) {
+  .shell .topbar nav {
+    position: relative;
+    isolation: isolate;
+  }
+  .shell .topbar nav::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: var(--tab-width);
+    transform: translateX(var(--tab-left));
+    border-radius: 40px;
+    background: var(--ink);
+    z-index: -1;
+    box-shadow: 0 5px 15px -9px var(--deep);
+    transition:
+      transform 0.56s cubic-bezier(0.2, 0.88, 0.24, 1.06),
+      width 0.5s,
+      background 0.38s;
+  }
+  .shell .topbar nav button[aria-current] {
+    background: transparent;
+    transition: color 0.22s 0.12s;
+  }
+  .shell .topbar nav button[aria-current] svg {
+    animation: tab-pop 0.56s 0.15s both;
+  }
+}
+@keyframes tab-pop {
+  0% {
+    transform: scale(0.62) rotate(-18deg);
+  }
+  64% {
+    transform: scale(1.19) rotate(6deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+.shell header {
+  view-transition-name: masthead;
+}
+::view-transition-group(masthead) {
+  z-index: 5;
+}
+::view-transition-old(masthead) {
+  display: none;
+}
+::view-transition-new(masthead) {
+  animation: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) {
+  animation: depart 0.58s cubic-bezier(0.45, 0, 0.24, 1) both;
+}
+::view-transition-new(root) {
+  animation: approach 0.78s cubic-bezier(0.22, 0.74, 0.15, 1) both;
+}
+html[data-direction='back']::view-transition-old(root) {
+  animation-name: depart-reverse;
+}
+html[data-direction='back']::view-transition-new(root) {
+  animation-name: approach-reverse;
+}
+@keyframes depart {
+  to {
+    transform: translateY(-15%) scale(0.91);
+    opacity: 0.06;
+    filter: brightness(0.68);
+  }
+}
+@keyframes depart-reverse {
+  to {
+    transform: translateY(15%) scale(0.91);
+    opacity: 0.06;
+    filter: brightness(0.68);
+  }
+}
+@keyframes approach {
+  from {
+    opacity: 0;
+    transform: translateY(19%) scale(1.045);
+  }
+  58% {
+    opacity: 1;
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes approach-reverse {
+  from {
+    opacity: 0;
+    transform: translateY(-19%) scale(1.045);
+  }
+  58% {
+    opacity: 1;
+  }
+  to {
+    transform: none;
+  }
+}
+.shell .page {
+  animation: none;
+}
+.usage-track > div {
+  transform-origin: left;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chapter-banner,
+  .pageTitle {
+    animation: unfold 0.78s cubic-bezier(0.17, 0.88, 0.23, 1) both;
+  }
+  .chapter-place,
+  .chapter-heading h1,
+  .chapter-data,
+  .pattern-toggle {
+    animation: heading-in 0.78s cubic-bezier(0.16, 0.88, 0.24, 1) both;
+  }
+  .chapter-place {
+    animation-delay: 0.1s;
+  }
+  .chapter-heading h1 {
+    animation-delay: 0.17s;
+  }
+  .chapter-data {
+    animation-delay: 0.25s;
+  }
+  .pattern-toggle {
+    animation-delay: 0.26s;
+  }
+  .chapter-banner .landscape {
+    animation: pan-in 1.05s cubic-bezier(0.19, 0.9, 0.22, 1) both;
+  }
+  .chapter-banner .sky-orbit {
+    animation-delay: 0.07s;
+    animation-fill-mode: backwards;
+  }
+  .chapter-banner .front-ridge {
+    animation-delay: 0.19s;
+    animation-fill-mode: backwards;
+  }
+  .chapter-banner .distant-ridge {
+    animation-delay: 0.11s;
+    animation-fill-mode: backwards;
+  }
+  .policy {
+    transition:
+      transform 0.44s,
+      box-shadow 0.44s,
+      border-color 0.44s;
+  }
+  .policy.selected {
+    animation: choose-policy 0.48s cubic-bezier(0.18, 0.72, 0.25, 1.24);
+  }
+  .policy.selected small {
+    animation: badge-in 0.47s cubic-bezier(0.23, 0.95, 0.31, 1.25);
+  }
+  .policy:hover {
+    transform: translateY(-3px);
+  }
+  .chapter-next svg:first-child {
+    animation: continue-down 2.65s infinite ease-in-out;
+  }
+}
+@keyframes continue-down {
+  0%,
+  62%,
+  100% {
+    translate: 0;
+  }
+  76% {
+    translate: 0 4px;
+  }
+  88% {
+    translate: 0 -2px;
+  }
+}
+@keyframes badge-in {
+  from {
+    opacity: 0;
+    scale: 0.74;
+  }
+}
+@keyframes choose-policy {
+  from {
+    translate: 0 4px;
+  }
+  60% {
+    translate: 0 -4px;
+  }
+  to {
+    translate: none;
+  }
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    clip-path: inset(0 8% 30% 8% round 46px);
+    scale: 0.96;
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 round 0);
+    scale: 1;
+  }
+}
+@keyframes pan-in {
+  from {
+    opacity: 0.4;
+    transform: translateX(9%) scale(1.14);
+  }
+}
+@keyframes heading-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+    filter: blur(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+
+@media (max-width: 860px) {
+  .landscape {
+    right: -10%;
+    height: 89%;
+    mask-image: linear-gradient(to right, transparent 16%, #000 52%);
+  }
+  .chapter-banner {
+    min-height: 164px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell *,
+  .shell *::before,
+  .shell *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.shell .page .text-blue-700 {
+  color: var(--deep);
+}
+.shell .page .bg-blue-600 {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.shell .page button.bg-blue-600:enabled:hover {
+  background: var(--deep);
+}
+.shell .page :is([class*='bg-blue-100/'], [class*='bg-blue-500/']) {
+  background: color-mix(in srgb, var(--sky) 15%, white);
+  border-color: color-mix(in srgb, var(--deep) 30%, white);
+}
+.shell .page input[type='checkbox'],
+.shell .page input[type='range']:not(.tour-dimmer input) {
+  accent-color: var(--deep);
+}
+.shell .page .space-y-6 h2 {
+  font-weight: 780;
+  letter-spacing: -0.55px;
+}
+.shell .page .space-y-6 h2 span {
+  letter-spacing: 0;
+  font-size: 11px;
+  font-weight: 650;
+}
+.shell .page .space-y-6 h3 {
+  font-weight: 750;
+}
+.shell .page .space-y-6 button {
+  font-weight: 700;
+}
+.shell .page .space-y-6 input:is([type='text'], [type='time'], [type='number']),
+.shell .page .space-y-6 select {
+  border-radius: 12px;
+}
+.shell .page .space-y-6 table tbody tr:hover {
+  background: color-mix(in srgb, var(--sky) 8%, white);
+}
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .chapter-banner .landscape {
+      animation:
+        pan-in 1.05s cubic-bezier(0.19, 0.9, 0.22, 1) both,
+        landscape-depth linear both;
+      animation-timeline: auto, scroll(root);
+      animation-range:
+        normal,
+        0px 230px;
+    }
+    @keyframes landscape-depth {
+      to {
+        translate: 0 32px;
+        scale: 1.05;
+      }
+    }
+  }
+}

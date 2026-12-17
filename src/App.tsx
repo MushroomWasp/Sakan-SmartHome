@@ -1,6 +1,11 @@
-import React, { useState } from 'react';
+import { Landscape } from './ui/Landscape';
+import { usePageJourney } from './ui/usePageJourney';
+import './ui/journey.css';
 import {
   Activity,
+  ArrowDown,
+  ArrowUp,
+  ChevronRight,
   Bell,
   Code2,
   Cpu,
@@ -35,21 +40,45 @@ const pages = [
 
 function Shell() {
   const { hub, feedback, notifyFeedback } = useHub();
-  const [page, go] = useState(0);
-  const [menu, open] = useState(false);
-  const [log, toggle] = useState(false);
+  const { page, menu, open, log, toggle, visit, visited } = usePageJourney(
+    pages.length,
+  );
   const home = hub.getActiveHousehold(),
     user = hub.getActiveUser(),
     alerts = hub.getAlerts().length;
   const name = user.name.split(' (')[0];
-  const [title, , Page] = pages[page];
-  function visit(i: number) {
-    go(i);
-    open(false);
-    window.scrollTo(0, 0);
-  }
+  const [title, Icon] = pages[page];
+  const next = pages[page + 1];
+  const count = (n: number, unit: string) =>
+    n + ' ' + unit + (n === 1 ? '' : 's');
+  const details = [
+    () => [],
+    () => [
+      count(hub.getRooms().length, 'room'),
+      count(hub.getScenes().length, 'scene'),
+    ],
+    () => [
+      count(hub.getAllDevices().length, 'device'),
+      hub.getAllDevices().filter((d) => d.getStatusName() === 'Online').length +
+        ' online',
+    ],
+    () => [
+      count(hub.getAutomationRules().length, 'rule'),
+      count(hub.getExecutionHistory().length, 'execution'),
+    ],
+    () => [count(hub.getSensors().length, 'sensor'), count(alerts, 'alert')],
+    () => [
+      hub.getTotalLiveWatts() + ' W live',
+      hub.getActiveEnergyPolicy() + ' policy',
+    ],
+    () => [
+      count(home.users.length, 'resident'),
+      count(hub.getHouseholds().length, 'home'),
+    ],
+  ][page]();
   return (
     <div
+      data-chapter={page}
       className="shell"
       onKeyDown={(e) => {
         if (e.key === 'Escape') open(false);
@@ -59,9 +88,7 @@ function Shell() {
         <header>
           <div className="topbar">
             <button className="logo" onClick={() => visit(0)}>
-              <span>
-                <House size={23} strokeWidth={2.4} />
-              </span>
+              <img src="/sakan-mark.svg" alt="" width="42" height="42" />
               Sakan
             </button>
             <nav className={menu ? 'shown' : ''} aria-label="Main">
@@ -128,12 +155,28 @@ function Shell() {
               {menu ? <X /> : <Menu />}
             </button>
           </div>
+          <div className="read-progress" aria-hidden="true" />
         </header>
         <main>
-          <div className="row pageTitle">
-            <h1>{page === 0 ? 'Home overview' : title}</h1>
+          <div key={page} className={page ? 'chapter-banner' : 'row pageTitle'}>
+            {!!page && <Landscape page={page} />}
+            <div className="chapter-heading">
+              {!!page && (
+                <div className="chapter-place">
+                  <Icon size={16} /> {home.name}
+                </div>
+              )}
+              <h1 tabIndex={-1}>{page === 0 ? 'Home overview' : title}</h1>
+              {!!page && (
+                <div className="chapter-data">
+                  {details.map((detail) => (
+                    <span key={detail}>{detail}</span>
+                  ))}
+                </div>
+              )}
+            </div>
             <button
-              className="link"
+              className="link pattern-toggle"
               aria-expanded={log}
               onClick={() => toggle(!log)}
             >
@@ -157,9 +200,42 @@ function Shell() {
               </div>
             </section>
           )}
-          <div key={home.id + page} className="page">
-            <Page navigate={visit} />
-          </div>
+          {/* Retain drafts in the three inline forms while scrolling between chapters. */}
+          {pages.map(([, , Page], i) => {
+            const keepDraft = [1, 3, 6].includes(i) && visited.includes(i);
+            if (i !== page && !keepDraft) return null;
+            return (
+              <div
+                hidden={i !== page}
+                key={home.id + '-' + user.id + '-' + i}
+                className="page"
+              >
+                <Page navigate={visit} />
+              </div>
+            );
+          })}
+          <footer className="page-end">
+            {page > 0 && (
+              <button
+                className="chapter-prev"
+                aria-label={'Previous page, ' + pages[page - 1][0]}
+                onClick={() => visit(page - 1)}
+              >
+                <ArrowUp size={18} />
+                <span>{pages[page - 1][0]}</span>
+              </button>
+            )}
+            <button
+              className="chapter-next"
+              data-chapter={next ? page + 1 : 0}
+              onClick={() => visit(next ? page + 1 : 0)}
+            >
+              {next ? <ArrowDown size={19} /> : <ArrowUp size={19} />}
+              <span>{next ? 'Scroll to continue' : 'Back to start'}</span>
+              <strong>{next?.[0] ?? 'Home'}</strong>
+              <ChevronRight size={17} />
+            </button>
+          </footer>
         </main>
       </div>
       {feedback && (
