@@ -1,11 +1,11 @@
 # Smart Home Automation & Energy Management System
 
-A pure TypeScript + React desktop/web application demonstrating **11 genuinely integrated Gang of Four (GoF) Design Patterns** across all three categories (**Creational**, **Structural**, and **Behavioral**) using clean, simulated in-memory smart devices.
+A pure TypeScript + React desktop/web application demonstrating **13 integrated Gang of Four (GoF) Design Patterns** across all three categories (**Creational**, **Structural**, and **Behavioral**) using clean, simulated in-memory smart devices.
 
 ## Quick Commands
 
 ```bash
-# 1. Run the terminal scenario demonstrating all 11 GoF patterns step-by-step
+# 1. Run the terminal scenario demonstrating all 13 GoF patterns step-by-step
 npm run demo
 
 # 2. Start the interactive Web GUI dashboard
@@ -21,7 +21,7 @@ npm run build
 - **Runnable Scenario Covering Every Pattern:** [`src/scenarios/demoScenario.ts`](src/scenarios/demoScenario.ts)
 
 ## Clean Domain Architecture (`src/domain/`)
-All 11 GoF patterns are implemented in pure, framework-free TypeScript OOP classes:
+All 13 GoF patterns are implemented in pure, framework-free TypeScript OOP classes:
 1. **Abstract Factory** (`src/domain/factories/DeviceFactories.ts`) — Multi-vendor device creation (`BrandA` & `BrandB`)
 2. **Builder** (`src/domain/builder/AutomationRuleBuilder.ts`) — Step-by-step `AutomationRule` construction
 3. **Adapter** (`src/domain/adapters/DeviceAdapters.ts`) — Unifying incompatible vendor device classes & units (°F ↔ °C)
@@ -33,3 +33,5 @@ All 11 GoF patterns are implemented in pure, framework-free TypeScript OOP class
 9. **Strategy** (`src/domain/strategy/EnergyStrategy.ts`) — Runtime-swappable `Comfort`, `Eco`, and `Away` energy policies & comparator
 10. **Chain of Responsibility** (`src/domain/chain/AlertChain.ts`) — Urgency escalation pipeline (`Info -> Warning -> Critical + Auto Shutoff`)
 11. **State** (`src/domain/states/DeviceState.ts`) — `Online`, `Offline`, and `Fault` device lifecycle behavior
+12. **Singleton** (`src/domain/SmartHomeFacade.ts`) — `SmartHomeFacade.getInstance()` returns one in-memory hub per runtime.
+13. **Prototype** — Use **Duplicate** in Devices, Rooms or Automations to copy a device into a room, select actions for a new scene, or adjust a trigger for a disabled rule. Each command execution has its own undo data.

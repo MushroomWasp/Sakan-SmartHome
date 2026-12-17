@@ -28,6 +28,26 @@ export class AutomationRule {
     public enabled: boolean = true
   ) {}
 
+  // Prototype: copy the trigger and action, keeping the same device targets.
+  public clone(
+    id: string,
+    name: string,
+    changes: { threshold?: number; scheduleTime?: string } = {}
+  ): AutomationRule {
+    const condition = this.sensorCondition && { ...this.sensorCondition };
+    if (condition && changes.threshold !== undefined) {
+      if (!Number.isFinite(changes.threshold)) throw new Error('Enter a valid threshold.');
+      condition.threshold = changes.threshold;
+    }
+    const time = this.scheduleTime ? changes.scheduleTime ?? this.scheduleTime : null;
+    if (time !== null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+      throw new Error('Enter a valid daily time.');
+    }
+    return new AutomationRule(
+      id, name, condition, time, this.actionCommand.clone(), this.actionSummary, false
+    );
+  }
+
   public matchesSensorEvent(event: SmartHomeEvent): boolean {
     if (!this.enabled || !this.sensorCondition) return false;
     if (event.type !== 'SENSOR_UPDATED' || event.sourceId !== this.sensorCondition.sensorId) {

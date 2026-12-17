@@ -14,6 +14,7 @@ import type {
 } from './IDeviceComponent';
 
 export abstract class BaseDevice implements ISmartDevice {
+  public product?: ISmartDevice['product'];
   protected state: IDeviceState = new OnlineState();
 
   constructor(
@@ -77,6 +78,14 @@ export abstract class BaseDevice implements ISmartDevice {
     });
   }
 
+  // Prototype: copy vendor settings and catalog data into a new online device.
+  public clone(id: string, name: string, roomId: string): ISmartDevice {
+    const copy = this.copyDevice(id, name, roomId);
+    if (this.product) copy.product = { ...this.product };
+    return copy;
+  }
+
+  protected abstract copyDevice(id: string, name: string, roomId: string): ISmartDevice;
   public abstract isOn(): boolean;
   public abstract performTurnOn(): void;
   public abstract performTurnOff(): void;

@@ -1,6 +1,6 @@
 # GoF Design Patterns Documentation Matrix & Runnable Scenarios
 
-This document provides the required **Design Patterns Matrix** (7 core + 4 bonus = **11 distinct GoF Design Patterns** spanning Creational, Structural, and Behavioral categories) and instructions for running both the **Interactive GUI** and the **CLI Runnable Scenario**.
+This document provides the required **Design Patterns Matrix** (7 core + 6 bonus = **13 distinct GoF Design Patterns** spanning Creational, Structural, and Behavioral categories) and instructions for running both the **Interactive GUI** and the **CLI Runnable Scenario**.
 
 ---
 
@@ -19,13 +19,15 @@ This document provides the required **Design Patterns Matrix** (7 core + 4 bonus
 | **9** | **Strategy**<br>*(Behavioral)* | Residents need to switch at runtime between **Comfort**, **Eco**, and **Away** energy policies and compare simulated daily consumption and savings across all three algorithms. | `IEnergyStrategy`, `ComfortEnergyStrategy`, `EcoEnergyStrategy`, `AwayEnergyStrategy`, `EnergyManager` | In **Energy Policies**, selecting **Eco** swaps the active strategy to cap lighting at 65% and set AC to 25°C, while `comparePolicies()` computes side-by-side daily kWh and savings (`0%`, `28%`, `58%`). | **Benefit:** Eliminates conditional policy branching and makes adding new tariff/seasonal policies trivial.<br>**Trade-off:** Clients/EnergyManager must be aware of the available strategies to choose from. |
 | **10** | **Chain of Responsibility**<br>*(Behavioral)* | Alerts vary by urgency (`LOW`, `MEDIUM`, `HIGH`) and require different routing and escalation actions without hardcoding a monolithic alert handler. | `AlertHandler`, `InfoAlertHandler`, `WarningAlertHandler`, `CriticalAlertHandler` | Low sensor check-ins stop at `InfoAlertHandler`; guest denials route to `WarningAlertHandler`; high smoke (`>= 50%`) escalates to `CriticalAlertHandler`, alerting the Owner and cutting power to active Smart Plugs. | **Benefit:** Each severity handler has a single focused job, and new escalation tiers can be linked easily.<br>**Trade-off:** An unhandled request falls off the end of the chain unless a fallback is provided. |
 | **11** | **State**<br>*(Behavioral — Bonus)* | A device's behavior when receiving control commands changes completely depending on whether it is `Online`, `Offline`, or in `Fault` status. | `IDeviceState`, `OnlineState`, `OfflineState`, `FaultState`, `BaseDevice` | In **Device Catalog**, switching *Kitchen Counter Light* to `Offline` swaps its state to `OfflineState`; attempting to turn it on cleanly returns `"Blocked: ... is currently Offline"` without `if/else` clutter. | **Benefit:** Localizes status-specific behavior into clean state classes.<br>**Trade-off:** Slightly more classes than a simple status string when states have very few transitions. |
+| **12** | **Singleton** (Creational) | Several providers can request the hub. | `SmartHomeFacade`, `HubProvider` | Each call to `getInstance()` returns the same hub in the current runtime. | Keeps device state consistent across mounts. Independent scenarios need separate runtimes. |
+| **13** | **Prototype** (Creational) | Residents want to reuse configurations and undo repeated runs separately. | `BaseDevice`, device adapters, `AutomationRule`, `ICommand`, `SceneMacroCommand` | Duplicate a device, choose scene actions or change a rule trigger. Rules start disabled. The invoker clones each command for execution. | Preserves device targets while isolating mutable state. New command types must implement cloning. |
 
 ---
 
 ## 2. Running the Runnable Scenario & GUI
 
-### A. Run the CLI Scenario Covering All 11 GoF Patterns
-Executes `src/scenarios/demoScenario.ts` and prints step-by-step verification output for every single pattern (`1/11` through `11/11`):
+### A. Run the CLI Scenario Covering All 13 GoF Patterns
+Executes `src/scenarios/demoScenario.ts` and prints step-by-step verification output for every single pattern (`1/13` through `13/13`):
 ```bash
 npm run demo
 ```

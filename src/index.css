@@ -1107,3 +1107,29 @@ td .product {
     flex-direction: row;
   }
 }
+.link.duplicate {
+  gap: 5px;
+  padding-block: 6px;
+  font-size: 12px;
+}
+.setup .fields .copy-action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  font-weight: 550;
+  cursor: pointer;
+}
+.setup .copy-action input {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--blue);
+}
+.setup[data-editor='duplicate'] {
+  font-size: 14px;
+  font-weight: 550;
+  text-align: left;
+  overflow-wrap: anywhere;
+}

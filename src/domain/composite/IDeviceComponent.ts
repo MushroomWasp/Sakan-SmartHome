@@ -20,6 +20,7 @@ export interface IDeviceComponent {
 }
 
 export interface ISmartDevice extends IDeviceComponent {
+  clone(id: string, name: string, roomId: string): ISmartDevice;
   readonly brand: BrandName;
   product?: import('../Catalog').Product;
   readonly category: DeviceCategory;

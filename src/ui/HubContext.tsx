@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { SmartHomeFacade } from '../domain/SmartHomeFacade';
 
 interface HubContextValue {
@@ -11,7 +11,7 @@ interface HubContextValue {
 const HubContext = createContext<HubContextValue | null>(null);
 
 export const HubProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const hub = useMemo(() => new SmartHomeFacade(), []);
+  const hub = SmartHomeFacade.getInstance();
   const [version, setVersion] = useState(0);
   const [feedback, setFeedback] = useState<string | null>(null);
 

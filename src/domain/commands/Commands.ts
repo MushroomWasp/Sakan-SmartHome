@@ -13,6 +13,8 @@ import type {
 import { DeviceAccessProxy } from '../proxy/DeviceAccessProxy';
 
 export interface ICommand {
+  // Prototype copies retain their receivers and start with fresh undo state.
+  clone(): ICommand;
   execute(): string;
   undo(): string;
   getDescription(): string;
@@ -23,6 +25,10 @@ export class TurnOnCommand implements ICommand {
   private previousStates = new Map<string, boolean>();
 
   constructor(private readonly target: IDeviceComponent) {}
+
+  public clone(): TurnOnCommand {
+    return new TurnOnCommand(this.target);
+  }
 
   public execute(): string {
     this.previousStates.clear();
@@ -53,6 +59,10 @@ export class TurnOffCommand implements ICommand {
   private previousStates = new Map<string, boolean>();
 
   constructor(private readonly target: IDeviceComponent) {}
+
+  public clone(): TurnOffCommand {
+    return new TurnOffCommand(this.target);
+  }
 
   public execute(): string {
     this.previousStates.clear();
@@ -90,6 +100,10 @@ export class SetBrightnessCommand implements ICommand {
     this.previousBrightness = light.getBrightness();
   }
 
+  public clone(): SetBrightnessCommand {
+    return new SetBrightnessCommand(this.light, this.newBrightness, this.proxy);
+  }
+
   public execute(): string {
     this.previousBrightness = this.light.getBrightness();
     const run = () => this.light.setBrightness(this.newBrightness);
@@ -118,6 +132,10 @@ export class SetTemperatureCommand implements ICommand {
     private readonly proxy?: DeviceAccessProxy
   ) {
     this.previousTemp = thermostat.getTemperatureCelsius();
+  }
+
+  public clone(): SetTemperatureCommand {
+    return new SetTemperatureCommand(this.thermostat, this.newTempCelsius, this.proxy);
   }
 
   public execute(): string {
@@ -165,6 +183,21 @@ export class SceneMacroCommand implements ICommand {
     return `Activate Scene: "${this.sceneName}"`;
   }
 
+  public getActionDescriptions(): string[] {
+    return this.commands.map((command) => command.getDescription());
+  }
+
+  public clone(id = this.id, name = this.sceneName, actions?: boolean[]): SceneMacroCommand {
+    if (actions && (actions.length !== this.commands.length || !actions.some(Boolean))) {
+      throw new Error('Select at least one scene action.');
+    }
+    const selected = this.commands.filter((_, index) => !actions || actions[index]);
+    const summary = selected.length === this.commands.length
+      ? this.summary
+      : selected.map((command) => command.getDescription()).join(' · ');
+    return new SceneMacroCommand(id, name, summary, selected.map((command) => command.clone()));
+  }
+
   public getActionCount(): number {
     return this.commands.length;
   }
@@ -184,7 +217,9 @@ export class CommandInvoker {
   private undoStack: ICommand[] = [];
 
   public executeCommand(command: ICommand, triggeredBy: string): ExecutionRecord {
-    const result = command.execute();
+    // Each run owns its snapshot, even when the same scene or rule runs twice.
+    const execution = command.clone();
+    const result = execution.execute();
     const record: ExecutionRecord = {
       id: `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       timestamp: new Date().toLocaleTimeString(),
@@ -194,7 +229,7 @@ export class CommandInvoker {
     };
     this.history.unshift(record);
     if (!result.startsWith('Access Denied') && !result.startsWith('Blocked')) {
-      this.undoStack.push(command);
+      this.undoStack.push(execution);
     }
     return record;
   }

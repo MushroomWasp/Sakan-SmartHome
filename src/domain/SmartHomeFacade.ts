@@ -75,6 +75,14 @@ export interface HouseholdContext {
 }
 
 export class SmartHomeFacade {
+  // Singleton: all providers in this runtime share one hub and its subscriptions.
+  private static instance: SmartHomeFacade | undefined;
+
+  public static getInstance(): SmartHomeFacade {
+    return (SmartHomeFacade.instance ??= new SmartHomeFacade());
+  }
+
+  private nextCopyId = 1;
   private readonly eventBus = new EventSubject();
   private readonly factories = new Map<string, IDeviceFactory>();
   private readonly brandList = [...brands];
@@ -129,7 +137,7 @@ export class SmartHomeFacade {
   private uiListeners: Array<() => void> = [];
   private patternTrace: string[] = [];
 
-  constructor() {
+  private constructor() {
     for (const { name } of this.brandList) {
       this.factories.set(
         name,
@@ -412,6 +420,19 @@ export class SmartHomeFacade {
     return device;
   }
 
+  public duplicateDevice(deviceId: string, name: string, roomId: string): ISmartDevice {
+    const source = this.findDeviceById(deviceId);
+    const room = this.getRooms().find((candidate) => candidate.getId() === roomId);
+    if (!source || !room || !name.trim()) throw new Error('Choose a device, name and room.');
+
+    const copy = source.clone(`dev-copy-${this.nextCopyId++}`, name.trim(), roomId);
+    room.add(copy);
+    this.recalculateReferenceWatts();
+    this.recordTrace(`[Prototype] Copied device "${source.getName()}" to "${copy.getName()}".`);
+    this.notifyUI();
+    return copy;
+  }
+
   public setDeviceConnectionState(
     deviceId: string,
     status: DeviceStatusName,
@@ -592,6 +613,17 @@ export class SmartHomeFacade {
     return this.getCurrentContext().scenes;
   }
 
+  public duplicateScene(sceneId: string, name: string, actions?: boolean[]): SceneMacroCommand {
+    const scene = this.getScenes().find((candidate) => candidate.id === sceneId);
+    if (!scene || !name.trim()) throw new Error('Choose a scene and enter a name.');
+
+    const copy = scene.clone(`scene-copy-${this.nextCopyId++}`, name.trim(), actions);
+    this.getCurrentContext().scenes.push(copy);
+    this.recordTrace(`[Prototype] Copied scene "${scene.sceneName}" to "${copy.sceneName}".`);
+    this.notifyUI();
+    return copy;
+  }
+
   public activateScene(sceneId: string): string {
     const scene = this.getScenes().find((s) => s.id === sceneId);
     if (!scene) return 'Scene not found.';
@@ -685,6 +717,21 @@ export class SmartHomeFacade {
     );
     this.notifyUI();
     return rule;
+  }
+
+  public duplicateAutomationRule(
+    ruleId: string,
+    name: string,
+    changes: { threshold?: number; scheduleTime?: string } = {},
+  ): AutomationRule {
+    const rule = this.getAutomationRules().find((candidate) => candidate.id === ruleId);
+    if (!rule || !name.trim()) throw new Error('Choose a rule and enter a name.');
+
+    const copy = rule.clone(`rule-copy-${this.nextCopyId++}`, name.trim(), changes);
+    this.getCurrentContext().automationEngine.addRule(copy);
+    this.recordTrace(`[Prototype] Copied rule "${rule.name}" to "${copy.name}" (disabled).`);
+    this.notifyUI();
+    return copy;
   }
 
   public toggleAutomationRule(ruleId: string): void {
@@ -1124,7 +1171,7 @@ export class SmartHomeFacade {
     this.homes.push(ctx2);
 
     this.recordTrace(
-      '[Facade] Smart Home Hub initialized with 2 households and 11 GoF patterns.',
+      '[Singleton + Facade] Shared hub initialized with 2 households and 13 GoF patterns.',
     );
   }
 }

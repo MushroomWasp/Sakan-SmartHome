@@ -1,3 +1,4 @@
+import { Duplicate } from '../Duplicate';
 import React, { useState } from 'react';
 import { Clock, History, Plus, RotateCcw, Trash2, Workflow } from 'lucide-react';
 import type { ComparisonOperator } from '../../domain/builder/AutomationRuleBuilder';
@@ -182,6 +183,7 @@ export const AutomationTab: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
+                  <Duplicate kind="rule" item={rule} />
                   <button
                     onClick={() => hub.toggleAutomationRule(rule.id)}
                     className={`px-2.5 py-1 rounded-lg text-xs font-medium ${

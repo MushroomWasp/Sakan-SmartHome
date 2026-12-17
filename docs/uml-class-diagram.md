@@ -1,6 +1,6 @@
 # UML Class Diagram — Smart Home Automation & Energy Management System
 
-This document provides the **full architectural UML Class Diagram** showing the major components, relationships, and concrete participants across all **11 implemented GoF Design Patterns** (2 Creational, 4 Structural, 5 Behavioral).
+This document provides the **full architectural UML Class Diagram** showing the major components, relationships, and concrete participants across all **13 implemented GoF Design Patterns** (4 Creational, 4 Structural, 5 Behavioral).
 
 ---
 
@@ -10,6 +10,12 @@ This document provides the **full architectural UML Class Diagram** showing the 
 classDiagram
     %% ==================== FACADE ====================
     class SmartHomeFacade {
+        -instance: SmartHomeFacade$
+        -SmartHomeFacade()
+        +getInstance() SmartHomeFacade$
+        +duplicateDevice(id, name, roomId) ISmartDevice
+        +duplicateScene(id, name, actions) SceneMacroCommand
+        +duplicateAutomationRule(id, name, changes) AutomationRule
         -eventBus: EventSubject
         -factories: Map~BrandName, IDeviceFactory~
         -invoker: CommandInvoker
@@ -53,6 +59,7 @@ classDiagram
 
     class ISmartDevice {
         <<interface>>
+        +clone(id, name, roomId) ISmartDevice
         +brand: BrandName
         +category: DeviceCategory
         +isOn() boolean
@@ -137,6 +144,7 @@ classDiagram
     %% ==================== COMMAND ====================
     class ICommand {
         <<interface>>
+        +clone() ICommand
         +execute() string
         +undo() string
         +getDescription() string
@@ -168,6 +176,7 @@ classDiagram
 
     %% ==================== BUILDER ====================
     class AutomationRule {
+        +clone(id, name, changes) AutomationRule
         +name: string
         +sensorCondition: SensorCondition
         +scheduleTime: string
@@ -277,3 +286,5 @@ classDiagram
 | 9 | **Strategy** | Behavioral | `src/domain/strategy/EnergyStrategy.ts` | `IEnergyStrategy`, `ComfortEnergyStrategy`, `EcoEnergyStrategy`, `AwayEnergyStrategy`, `EnergyManager` |
 | 10 | **Chain of Responsibility** | Behavioral | `src/domain/chain/AlertChain.ts` | `AlertHandler`, `InfoAlertHandler`, `WarningAlertHandler`, `CriticalAlertHandler` |
 | 11 | **State** | Behavioral | `src/domain/states/DeviceState.ts` | `IDeviceState`, `OnlineState`, `OfflineState`, `FaultState` |
+| 12 | **Singleton** | Creational | `src/domain/SmartHomeFacade.ts` | `SmartHomeFacade.getInstance()` |
+| 13 | **Prototype** | Creational | `src/domain/commands/Commands.ts`, `src/domain/builder/AutomationRuleBuilder.ts`, `src/domain/composite/DeviceComposite.ts` | `ICommand`, `SceneMacroCommand`, `AutomationRule`, `BaseDevice` |

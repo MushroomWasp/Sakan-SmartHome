@@ -37,6 +37,11 @@ export class BrandALightAdapter extends BaseDevice implements ILightDevice {
     super(id, name, brand, 'Light', roomId, eventBus);
   }
 
+  protected copyDevice(id: string, name: string, roomId: string): BrandALightAdapter {
+    const vendor = Object.assign(new BrandAVendorLight(), this.vendorLight);
+    return new BrandALightAdapter(id, name, roomId, this.eventBus, vendor, this.brand);
+  }
+
   public isOn(): boolean {
     return this.vendorLight.active;
   }
@@ -82,6 +87,11 @@ export class BrandBLightAdapter extends BaseDevice implements ILightDevice {
     private readonly vendorLight: BrandBVendorLight
   ) {
     super(id, name, 'Xiaomi', 'Light', roomId, eventBus);
+  }
+
+  protected copyDevice(id: string, name: string, roomId: string): BrandBLightAdapter {
+    const vendor = Object.assign(new BrandBVendorLight(), this.vendorLight);
+    return new BrandBLightAdapter(id, name, roomId, this.eventBus, vendor);
   }
 
   public isOn(): boolean {
@@ -133,6 +143,11 @@ export class BrandAThermostatAdapter extends BaseDevice implements IThermostatDe
     super(id, name, brand, 'Thermostat', roomId, eventBus);
   }
 
+  protected copyDevice(id: string, name: string, roomId: string): BrandAThermostatAdapter {
+    const vendor = Object.assign(new BrandAVendorThermostat(), this.vendorThermo);
+    return new BrandAThermostatAdapter(id, name, roomId, this.eventBus, vendor, this.brand);
+  }
+
   public isOn(): boolean {
     return this.vendorThermo.coolingActive;
   }
@@ -180,6 +195,11 @@ export class BrandBThermostatAdapter extends BaseDevice implements IThermostatDe
     private readonly vendorThermo: BrandBVendorThermostat
   ) {
     super(id, name, 'Xiaomi', 'Thermostat', roomId, eventBus);
+  }
+
+  protected copyDevice(id: string, name: string, roomId: string): BrandBThermostatAdapter {
+    const vendor = Object.assign(new BrandBVendorThermostat(), this.vendorThermo);
+    return new BrandBThermostatAdapter(id, name, roomId, this.eventBus, vendor);
   }
 
   public isOn(): boolean {
@@ -234,6 +254,11 @@ export class BrandAPlugAdapter extends BaseDevice implements IPlugDevice {
     super(id, name, brand, 'Plug', roomId, eventBus);
   }
 
+  protected copyDevice(id: string, name: string, roomId: string): BrandAPlugAdapter {
+    const vendor = Object.assign(new BrandAVendorPlug(), this.vendorPlug);
+    return new BrandAPlugAdapter(id, name, roomId, this.eventBus, vendor, this.brand);
+  }
+
   public isOn(): boolean {
     return this.vendorPlug.connected;
   }
@@ -273,6 +298,11 @@ export class BrandBPlugAdapter extends BaseDevice implements IPlugDevice {
     private readonly vendorPlug: BrandBVendorPlug
   ) {
     super(id, name, 'Xiaomi', 'Plug', roomId, eventBus);
+  }
+
+  protected copyDevice(id: string, name: string, roomId: string): BrandBPlugAdapter {
+    const vendor = Object.assign(new BrandBVendorPlug(), this.vendorPlug);
+    return new BrandBPlugAdapter(id, name, roomId, this.eventBus, vendor);
   }
 
   public isOn(): boolean {
@@ -317,6 +347,12 @@ export class SensorDeviceAdapter extends BaseDevice implements ISensorDevice {
     private readonly vendorSensor: VendorSensorUnit
   ) {
     super(id, name, brand, 'Sensor', roomId, eventBus);
+  }
+
+  protected copyDevice(id: string, name: string, roomId: string): SensorDeviceAdapter {
+    const vendor = new VendorSensorUnit(this.getReading());
+    vendor.setSensorEnabled(this.isOn());
+    return new SensorDeviceAdapter(id, name, this.brand, roomId, this.sensorKind, this.eventBus, vendor);
   }
 
   public isOn(): boolean {

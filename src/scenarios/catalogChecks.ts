@@ -5,7 +5,7 @@ import { productFor } from '../domain/Catalog';
 function check(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
 }
-const hub = new SmartHomeFacade();
+const hub = SmartHomeFacade.getInstance();
 for (const home of hub.getHouseholds()) {
   hub.switchHousehold(home.id);
   const owner = hub.getActiveUser();

@@ -1,5 +1,5 @@
 // ============================================================================
-// Runnable Scenario Covering All 11 Implemented GoF Design Patterns
+// Runnable Scenario Covering All 13 Implemented GoF Design Patterns
 // Run via: npm run demo
 // ============================================================================
 
@@ -7,7 +7,7 @@ import { SmartHomeFacade } from '../domain/SmartHomeFacade';
 
 function printHeader(step: number, pattern: string, category: string): void {
   console.log(`\n----------------------------------------------------------------`);
-  console.log(`[${step}/11] ${pattern} (${category})`);
+  console.log(`[${step}/13] ${pattern} (${category})`);
   console.log(`----------------------------------------------------------------`);
 }
 
@@ -18,7 +18,7 @@ function runAllPatternsDemo(): void {
 
   // 1. FACADE
   printHeader(1, 'Facade Pattern', 'Structural');
-  const hub = new SmartHomeFacade();
+  const hub = SmartHomeFacade.getInstance();
   console.log(`Active Household: ${hub.getActiveHousehold().name}`);
   console.log(`Initial Total Live Power: ${hub.getTotalLiveWatts()}W`);
 
@@ -102,7 +102,22 @@ function runAllPatternsDemo(): void {
   }
 
   console.log('\n================================================================');
-  console.log(' ALL 11 GoF DESIGN PATTERNS VERIFIED SUCCESSFULLY!              ');
+  printHeader(12, 'Singleton Pattern', 'Creational');
+  if (SmartHomeFacade.getInstance() !== hub) throw new Error('The hub must be shared.');
+  console.log('Repeated requests returned the same hub.');
+
+  printHeader(13, 'Prototype Pattern', 'Creational');
+  const plugCopy = hub.duplicateDevice(brandBPlug.getId(), 'Second console', 'room-master');
+  const sceneCopy = hub.duplicateScene('scene-movie', 'Home cinema');
+  const ruleCopy = hub.duplicateAutomationRule(rule.id, 'Late kitchen light', { scheduleTime: '21:00' });
+  if (plugCopy.getId() === brandBPlug.getId() || sceneCopy.id === 'scene-movie' ||
+      ruleCopy.id === rule.id || ruleCopy.actionCommand === rule.actionCommand ||
+      ruleCopy.enabled || ruleCopy.scheduleTime !== '21:00' || rule.scheduleTime !== '18:30') {
+    throw new Error('Copies must have independent settings and identities.');
+  }
+  console.log(plugCopy.getName(), sceneCopy.sceneName, ruleCopy.getTriggerDescription());
+
+  console.log(' ALL 13 GoF DESIGN PATTERNS VERIFIED SUCCESSFULLY!              ');
   console.log('================================================================\n');
 }
 

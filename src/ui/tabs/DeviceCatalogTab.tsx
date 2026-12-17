@@ -1,3 +1,4 @@
+import { Duplicate } from '../Duplicate';
 import { DevicePhoto } from '../Dashboard';
 import { Setup, BrandMark } from '../DeviceSetup';
 import { productFor } from '../../domain/Catalog';
@@ -43,7 +44,10 @@ export function DeviceCatalogTab() {
                     <td className="py-3 pr-3 font-medium text-slate-900">
                       <div className="flex items-center gap-3">
                         <DevicePhoto device={dev} />
-                        {dev.getName()}
+                        <div>
+                          {dev.getName()}
+                          <Duplicate kind="device" item={dev} />
+                        </div>
                       </div>
                     </td>
                     <td className="py-3 px-3 text-slate-700">

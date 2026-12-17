@@ -1,3 +1,4 @@
+import { Duplicate } from '../Duplicate';
 import {Setup} from '../DeviceSetup'
 import { DeviceCard } from '../Dashboard';
 import React, { useState } from 'react';
@@ -101,13 +102,16 @@ export const RoomsScenesTab: React.FC = () => {
                 <div className="font-medium text-sm text-slate-900">{scene.sceneName}</div>
                 <p className="text-xs text-slate-600 mt-1">{scene.summary}</p>
               </div>
-              <button
-                onClick={() => notifyFeedback(hub.activateScene(scene.id))}
-                className="self-start px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium flex items-center gap-1.5 transition"
-              >
-                <Play className="w-3.5 h-3.5" />
-                Activate Scene
-              </button>
+              <div className="flex items-center gap-3">
+                <Duplicate kind="scene" item={scene} />
+                <button
+                  onClick={() => notifyFeedback(hub.activateScene(scene.id))}
+                  className="self-start px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium flex items-center gap-1.5 transition"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  Activate Scene
+                </button>
+              </div>
             </div>
           ))}
         </div>
