@@ -35,11 +35,13 @@ export interface ISmartDevice extends IDeviceComponent {
 
 export interface ILightDevice extends ISmartDevice {
   getBrightness(): number;
+  wattsAtBrightness(level: number): number;
   setBrightness(level: number): string;
 }
 
 export interface IThermostatDevice extends ISmartDevice {
   getTemperatureCelsius(): number;
+  wattsAtTemperature(celsius: number): number;
   setTemperatureCelsius(celsius: number): string;
 }
 

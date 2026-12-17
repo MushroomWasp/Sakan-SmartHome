@@ -1133,3 +1133,83 @@ td .product {
   text-align: left;
   overflow-wrap: anywhere;
 }
+.ac-target {
+  text-align: center;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.ac-target small {
+  display: block;
+  font-size: 10px;
+  color: var(--muted);
+}
+.adjust button:disabled { opacity: .35; }
+.scene-library .row { flex-wrap: wrap; gap: 12px; }
+.scene-library h2.flex { margin: 0; }
+.scene-list {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 294px), 1fr));
+  gap: 14px;
+}
+.scene-list article {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: linear-gradient(135deg, #f0f7f4, #f8fbf8);
+  border: 1px solid #dceae4;
+  padding: 18px;
+  border-radius: 18px;
+  overflow-wrap: anywhere;
+}
+.scene-list h3 {font-weight: 800; font-size: 16px;}
+.scene-list article > p {font-size: 13px; color: #53645d; margin-bottom: 8px;}
+.scene-list article > .row { margin-top: auto; }
+.activate-scene {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: white;
+  border: 1px solid #cee2d8;
+  color: #115542;
+  border-radius: 24px;
+  padding: 9px 14px;
+  font-size: 12px;
+  font-weight: 750;
+}
+.activate-scene:hover { background: #d3f3c8; }
+.setup.scene-dialog {width: min(610px, 95vw);}
+.scene-row {
+  display: grid;
+  grid-template-columns: minmax(0,1.15fr) minmax(0,1fr) 34px;
+  align-items: end;
+  gap: 10px;
+  padding: 14px;
+  background: #f3f7f4;
+  border-radius: 15px;
+}
+.scene-row select, .scene-row input {background: white;}
+.scene-row button {display: grid; place-items:center; color:var(--muted);}
+.scene-row button:enabled:hover {color:#b13527;}
+.scene-value {
+  grid-column: 1 / -1;
+  display: flex !important;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.scene-value input { width: 88px; margin:0; }
+.scene-dialog .actions button.primary { color: white; }
+@media(max-width:540px) {
+  .scene-row { grid-template-columns: minmax(0, 1fr) 32px; }
+  .scene-row label:nth-of-type(2) { grid-column: 1 / -1; }
+  .scene-row button { grid-column: 2; grid-row: 1; }
+  .scene-list article {padding:14px;}
+  .scene-library .row {gap: 8px;}
+  .scene-library .flex.gap-4 {gap:10px;}
+  .scene-library .link {font-size:12px;}
+  .activate-scene {padding:8px 11px;}
+}
+
+.scenes .primary {background: #113f34; color: white;}

@@ -1,3 +1,4 @@
+import { AC, BRIGHTNESS, PLUG_WATTS, acWatts, inRange } from '../DeviceLimits';
 // ============================================================================
 // GoF Pattern: ADAPTER (Structural)
 // Purpose: Wraps incompatible vendor-specific classes (Brand A & Brand B) so
@@ -59,8 +60,9 @@ export class BrandALightAdapter extends BaseDevice implements ILightDevice {
   }
 
   public setBrightness(level: number): string {
+    if (!inRange(level, BRIGHTNESS)) return 'Blocked: Brightness must be between 10% and 100%.';
     if (this.getStatusName() !== 'Online') {
-      return `Cannot dim ${this.name}: Device is ${this.getStatusName()}.`;
+      return `Blocked: Cannot dim ${this.name}: Device is ${this.getStatusName()}.`;
     }
     this.vendorLight.setDimPercent(level);
     const msg = `${this.name} brightness set to ${this.vendorLight.dimPercent}%.`;
@@ -69,8 +71,12 @@ export class BrandALightAdapter extends BaseDevice implements ILightDevice {
   }
 
   public getPowerUsage(): number {
-    if (!this.isOn() || this.getStatusName() === 'Offline') return 0;
-    return Math.round((12 * this.vendorLight.dimPercent) / 100); // Max 12W LED
+    if (!this.isOn() || this.getStatusName() !== 'Online') return 0;
+    return this.wattsAtBrightness(this.getBrightness());
+  }
+
+  public wattsAtBrightness(level: number): number {
+    return Math.round((12 * level) / 100);
   }
 
   public getSummary(): string {
@@ -111,8 +117,9 @@ export class BrandBLightAdapter extends BaseDevice implements ILightDevice {
   }
 
   public setBrightness(level: number): string {
+    if (!inRange(level, BRIGHTNESS)) return 'Blocked: Brightness must be between 10% and 100%.';
     if (this.getStatusName() !== 'Online') {
-      return `Cannot dim ${this.name}: Device is ${this.getStatusName()}.`;
+      return `Blocked: Cannot dim ${this.name}: Device is ${this.getStatusName()}.`;
     }
     this.vendorLight.writeBrightness(level);
     const msg = `${this.name} brightness set to ${this.vendorLight.brightnessStep}%.`;
@@ -121,8 +128,12 @@ export class BrandBLightAdapter extends BaseDevice implements ILightDevice {
   }
 
   public getPowerUsage(): number {
-    if (!this.isOn() || this.getStatusName() === 'Offline') return 0;
-    return Math.round((10 * this.vendorLight.brightnessStep) / 100); // Max 10W LED
+    if (!this.isOn() || this.getStatusName() !== 'Online') return 0;
+    return this.wattsAtBrightness(this.getBrightness());
+  }
+
+  public wattsAtBrightness(level: number): number {
+    return Math.round((10 * level) / 100);
   }
 
   public getSummary(): string {
@@ -165,8 +176,10 @@ export class BrandAThermostatAdapter extends BaseDevice implements IThermostatDe
   }
 
   public setTemperatureCelsius(celsius: number): string {
+    if (!Number.isFinite(celsius)) return 'Blocked: Invalid temperature.';
+    celsius = Math.max(AC.min, Math.min(AC.max, Math.round(celsius)));
     if (this.getStatusName() !== 'Online') {
-      return `Cannot adjust ${this.name}: Device is ${this.getStatusName()}.`;
+      return `Blocked: Cannot adjust ${this.name}: Device is ${this.getStatusName()}.`;
     }
     this.vendorThermo.writeCelsius(celsius);
     const msg = `${this.name} target set to ${celsius}°C.`;
@@ -175,10 +188,12 @@ export class BrandAThermostatAdapter extends BaseDevice implements IThermostatDe
   }
 
   public getPowerUsage(): number {
-    if (!this.isOn() || this.getStatusName() === 'Offline') return 0;
-    // Cooler temperatures require more power
-    const effort = Math.max(1, 30 - this.getTemperatureCelsius());
-    return 300 + effort * 65;
+    if (!this.isOn() || this.getStatusName() !== 'Online') return 0;
+    return this.wattsAtTemperature(this.getTemperatureCelsius());
+  }
+
+  public wattsAtTemperature(celsius: number): number {
+    return acWatts(celsius, 300, 65);
   }
 
   public getSummary(): string {
@@ -220,8 +235,10 @@ export class BrandBThermostatAdapter extends BaseDevice implements IThermostatDe
   }
 
   public setTemperatureCelsius(celsius: number): string {
+    if (!Number.isFinite(celsius)) return 'Blocked: Invalid temperature.';
+    celsius = Math.max(AC.min, Math.min(AC.max, Math.round(celsius)));
     if (this.getStatusName() !== 'Online') {
-      return `Cannot adjust ${this.name}: Device is ${this.getStatusName()}.`;
+      return `Blocked: Cannot adjust ${this.name}: Device is ${this.getStatusName()}.`;
     }
     const fahrenheit = Math.round((celsius * 9) / 5 + 32);
     this.vendorThermo.setFahrenheit(fahrenheit);
@@ -231,9 +248,12 @@ export class BrandBThermostatAdapter extends BaseDevice implements IThermostatDe
   }
 
   public getPowerUsage(): number {
-    if (!this.isOn() || this.getStatusName() === 'Offline') return 0;
-    const effort = Math.max(1, 30 - this.getTemperatureCelsius());
-    return 280 + effort * 60;
+    if (!this.isOn() || this.getStatusName() !== 'Online') return 0;
+    return this.wattsAtTemperature(this.getTemperatureCelsius());
+  }
+
+  public wattsAtTemperature(celsius: number): number {
+    return acWatts(celsius, 280, 60);
   }
 
   public getSummary(): string {
@@ -276,11 +296,12 @@ export class BrandAPlugAdapter extends BaseDevice implements IPlugDevice {
   }
 
   public setLoadWatts(watts: number): void {
+    if (!inRange(watts, PLUG_WATTS)) throw new RangeError('Load must be between 1 and 3000 W.');
     this.vendorPlug.applianceWatts = watts;
   }
 
   public getPowerUsage(): number {
-    if (!this.isOn() || this.getStatusName() === 'Offline') return 0;
+    if (!this.isOn() || this.getStatusName() !== 'Online') return 0;
     return this.vendorPlug.applianceWatts;
   }
 
@@ -322,11 +343,12 @@ export class BrandBPlugAdapter extends BaseDevice implements IPlugDevice {
   }
 
   public setLoadWatts(watts: number): void {
+    if (!inRange(watts, PLUG_WATTS)) throw new RangeError('Load must be between 1 and 3000 W.');
     this.vendorPlug.drawWatts = watts;
   }
 
   public getPowerUsage(): number {
-    if (!this.isOn() || this.getStatusName() === 'Offline') return 0;
+    if (!this.isOn() || this.getStatusName() !== 'Online') return 0;
     return this.vendorPlug.drawWatts;
   }
 
@@ -376,6 +398,11 @@ export class SensorDeviceAdapter extends BaseDevice implements ISensorDevice {
   }
 
   public updateReading(value: number): string {
+    if (!Number.isFinite(value) ||
+        (this.sensorKind === 'Smoke' && (value < 0 || value > 100)) ||
+        (this.sensorKind === 'Power' && value < 0)) {
+      return 'Blocked: Invalid sensor reading.';
+    }
     if (!this.isOn() || this.getStatusName() !== 'Online') {
       return `Sensor ${this.name} is inactive or ${this.getStatusName()}.`;
     }

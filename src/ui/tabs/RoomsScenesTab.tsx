@@ -1,5 +1,6 @@
 import { Duplicate } from '../Duplicate';
-import {Setup} from '../DeviceSetup'
+import { Setup } from '../DeviceSetup';
+import { SceneComposer } from '../SceneComposer';
 import { DeviceCard } from '../Dashboard';
 import React, { useState } from 'react';
 import {
@@ -21,15 +22,9 @@ export const RoomsScenesTab: React.FC = () => {
   const rooms = hub.getRooms();
   const scenes = hub.getScenes();
 
-  // Simple form states for creating a nested group or a new room
   const [selectedRoomId, setSelectedRoomId] = useState(rooms[0]?.getId() ?? '');
   const [groupName, setGroupName] = useState('');
   const [selectedDeviceIds, setSelectedDeviceIds] = useState<string[]>([]);
-
-  // Simple form state for creating a custom scene
-  const [newSceneName, setNewSceneName] = useState('');
-  const [sceneTargetId, setSceneTargetId] = useState(floors[0]?.getId() ?? '');
-  const [sceneTurnOn, setSceneTurnOn] = useState(false);
 
   const currentRoom = hub.findGroupById(selectedRoomId) ?? rooms[0];
   const ungroupedRoomDevices = currentRoom
@@ -47,86 +42,50 @@ export const RoomsScenesTab: React.FC = () => {
     setSelectedDeviceIds([]);
   };
 
-  const handleCreateScene = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newSceneName.trim() || !sceneTargetId) return;
-    const targetName =
-      hub.findGroupById(sceneTargetId)?.getName() ??
-      hub.findDeviceById(sceneTargetId)?.getName() ??
-      'Target';
-    hub.createCustomScene(
-      newSceneName.trim(),
-      `Sets "${targetName}" to ${sceneTurnOn ? 'ON' : 'OFF'}.`,
-      [{ componentId: sceneTargetId, turnOn: sceneTurnOn }]
-    );
-    notifyFeedback(`Created custom scene "${newSceneName.trim()}".`);
-    setNewSceneName('');
-  };
-
   const renderDeviceCard = (device: ISmartDevice) => <DeviceCard key={device.getId()} device={device} />;
   return (
     <div className="space-y-6">
-      <div className="row"><h2>Rooms & scenes</h2><Setup place/></div>{/* Scenes Bar (COMMAND - MacroCommand) */}
-      <section className="bg-white border border-slate-200 rounded-2xl p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div>
-            <h2 className="text-base font-semibold flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-700" />
-              Reusable Smart Scenes
-              <span className="text-xs font-normal text-blue-700 bg-blue-500/10 border border-blue-500/30 px-2 py-0.5 rounded-full">
-                Command Pattern (MacroCommand)
-              </span>
-            </h2>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Apply multi-device actions in one click or revert the last command.
-            </p>
+      <section className="scene-library rounded-2xl">
+        <div className="row">
+          <h2 className="flex items-center gap-2">
+            <Sparkles size={20} className="text-emerald-700" />
+            Reusable Smart Scenes
+          </h2>
+          <div className="flex items-center gap-4">
+            <button className="link" disabled={!hub.canUndo()}
+              onClick={() => notifyFeedback(hub.undoLastCommand())}>
+              <RotateCcw size={15} /> Undo last action
+            </button>
+            <SceneComposer />
           </div>
-
-          <button
-            disabled={!hub.canUndo()}
-            onClick={() => notifyFeedback(hub.undoLastCommand())}
-            className="px-3 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 border border-slate-200 transition"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Undo Last Action
-          </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="scene-list">
           {scenes.map((scene) => (
-            <div
-              key={scene.id}
-              className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col justify-between gap-3"
-            >
-              <div>
-                <div className="font-medium text-sm text-slate-900">{scene.sceneName}</div>
-                <p className="text-xs text-slate-600 mt-1">{scene.summary}</p>
-              </div>
-              <div className="flex items-center gap-3">
+            <article key={scene.id}>
+              <h3>{scene.sceneName}</h3>
+              <p>{scene.summary}</p>
+              <div className="row">
                 <Duplicate kind="scene" item={scene} />
-                <button
-                  onClick={() => notifyFeedback(hub.activateScene(scene.id))}
-                  className="self-start px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium flex items-center gap-1.5 transition"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  Activate Scene
+                <button className="activate-scene"
+                  onClick={() => notifyFeedback(hub.activateScene(scene.id))}>
+                  <Play size={14} fill="currentColor" /> Activate scene
                 </button>
               </div>
-            </div>
+            </article>
           ))}
         </div>
+        {!scenes.length && <p className="text-slate-600">Create your first scene to control several devices in one tap.</p>}
       </section>
 
       {/* Floors -> Rooms -> Nested Groups -> Devices (COMPOSITE + PROXY) */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="row flex-wrap">
           <h2 className="text-base font-semibold flex items-center gap-2">
             <FolderTree className="w-4 h-4 text-emerald-700" />
-            Floors, Rooms & Nested Groups
-            <span className="text-xs font-normal text-emerald-700 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full">
-              Composite + Protection Proxy
-            </span>
+            Floors, rooms & groups
           </h2>
+          <Setup place />
         </div>
 
         {floors.map((floor) => {
@@ -142,9 +101,6 @@ export const RoomsScenesTab: React.FC = () => {
               {/* Floor Header */}
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
                 <div>
-                  <span className="text-xs uppercase tracking-wider text-slate-600">
-                    Floor Composite
-                  </span>
                   <h3 className="text-lg font-semibold text-slate-900">
                     {floor.getName()}{' '}
                     <span className="text-xs font-normal text-slate-600">
@@ -266,15 +222,13 @@ export const RoomsScenesTab: React.FC = () => {
         })}
       </section>
 
-      {/* Simple Builders for Custom Nested Group & Custom Scene */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <form
           onSubmit={handleCreateGroup}
           className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3"
         >
           <h3 className="text-sm font-semibold flex items-center gap-1.5">
             <Plus className="w-4 h-4 text-emerald-700" />
-            Build Nested Device Group (Composite)
+            Group devices in a room
           </h3>
           <div className="grid grid-cols-2 gap-2">
             <select
@@ -327,61 +281,13 @@ export const RoomsScenesTab: React.FC = () => {
           </div>
           <button
             type="submit"
+            disabled={!groupName.trim() || !selectedDeviceIds.length}
             className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium"
           >
             Create Nested Group
           </button>
         </form>
 
-        <form
-          onSubmit={handleCreateScene}
-          className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3"
-        >
-          <h3 className="text-sm font-semibold flex items-center gap-1.5">
-            <Plus className="w-4 h-4 text-blue-700" />
-            Create Quick Scene (MacroCommand)
-          </h3>
-          <input
-            type="text"
-            placeholder="Scene name (e.g., All Kitchen Off)"
-            value={newSceneName}
-            onChange={(e) => setNewSceneName(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs"
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <select
-              value={sceneTargetId}
-              onChange={(e) => setSceneTargetId(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs"
-            >
-              {floors.map((f) => (
-                <option key={f.getId()} value={f.getId()}>
-                  Floor: {f.getName()}
-                </option>
-              ))}
-              {rooms.map((r) => (
-                <option key={r.getId()} value={r.getId()}>
-                  Room: {r.getName()}
-                </option>
-              ))}
-            </select>
-            <select
-              value={sceneTurnOn ? 'ON' : 'OFF'}
-              onChange={(e) => setSceneTurnOn(e.target.value === 'ON')}
-              className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs"
-            >
-              <option value="OFF">Action: Turn OFF</option>
-              <option value="ON">Action: Turn ON</option>
-            </select>
-          </div>
-          <button
-            type="submit"
-            className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium"
-          >
-            Save Scene
-          </button>
-        </form>
-      </div>
     </div>
   );
 };

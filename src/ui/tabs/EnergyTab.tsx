@@ -1,6 +1,6 @@
 import React from 'react';
 import { BarChart3, CheckCircle2, Leaf, Plane, Sun, Zap } from 'lucide-react';
-import type { EnergyPolicyName } from '../../domain/strategy/EnergyStrategy';
+import { ACTIVE_HOURS, RATE_PER_KWH, type EnergyPolicyName } from '../../domain/strategy/EnergyStrategy';
 import { useHub } from '../HubContext';
 
 export const EnergyTab: React.FC = () => {
@@ -31,8 +31,8 @@ export const EnergyTab: React.FC = () => {
             </span>
           </h2>
           <p className="text-xs text-slate-600 mt-0.5">
-            Switch between interchangeable energy strategies at runtime to adjust home
-            devices and compare simulated daily consumption.
+            Each estimate previews the policy on your current devices for {ACTIVE_HOURS} hours at ${RATE_PER_KWH.toFixed(2)}/kWh.
+            Simulated AC power is lowest at 37°C and rises with each degree above or below it.
           </p>
         </div>
 
@@ -67,7 +67,7 @@ export const EnergyTab: React.FC = () => {
 
                 <div className="space-y-2.5">
                   <div className="flex items-baseline justify-between text-xs">
-                    <span className="text-slate-600">Est. Daily Total:</span>
+                    <span className="text-slate-600">Estimated per day</span>
                     <span className="text-base font-bold text-slate-900">
                       {row.dailyKwh} kWh{' '}
                       <span className="text-xs font-normal text-slate-600">
@@ -84,7 +84,7 @@ export const EnergyTab: React.FC = () => {
                         : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
                     }`}
                   >
-                    {active ? `Currently Using ${row.policy}` : `Apply ${row.policy} Policy`}
+                    {active ? `Reapply ${row.policy}` : `Apply ${row.policy} Policy`}
                   </button>
                 </div>
               </div>
@@ -98,7 +98,7 @@ export const EnergyTab: React.FC = () => {
         <section className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
           <h3 className="text-sm font-semibold flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-blue-700" />
-            Daily Consumption & Savings Comparison
+            Daily estimates vs. Comfort
           </h3>
 
           <div className="space-y-4">
@@ -120,7 +120,7 @@ export const EnergyTab: React.FC = () => {
                     <span className="text-slate-700">
                       <strong>{row.dailyKwh} kWh</strong> • ${row.dailyCostUsd.toFixed(2)} •{' '}
                       <span className="text-emerald-700 font-semibold">
-                        {row.savingsPercent}% saved
+                        {row.policy === 'Comfort' ? 'Baseline' : row.savingsPercent + '% saved'}
                       </span>
                     </span>
                   </div>
@@ -144,7 +144,7 @@ export const EnergyTab: React.FC = () => {
               Live Room Power Breakdown
             </h3>
             <span className="text-xs font-semibold text-amber-700">
-              Total Live Load: {totalLiveWatts}W
+              Live · {totalLiveWatts} W
             </span>
           </div>
 

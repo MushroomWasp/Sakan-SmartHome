@@ -1,3 +1,4 @@
+import { AC, BRIGHTNESS, PLUG_WATTS, inRange } from './DeviceLimits';
 import { brands, products, type Brand, type Product } from './Catalog';
 // ============================================================================
 // GoF Pattern: FACADE (Structural)
@@ -34,7 +35,6 @@ import type {
   DeviceCategory,
   IDeviceComponent,
   ILightDevice,
-  IPlugDevice,
   ISensorDevice,
   ISmartDevice,
   IThermostatDevice,
@@ -64,6 +64,11 @@ import {
   type PolicyComparisonRow,
 } from './strategy/EnergyStrategy';
 
+export type SceneAction =
+  | { componentId: string; turnOn: boolean }
+  | { componentId: string; brightness: number }
+  | { componentId: string; celsius: number };
+
 export interface HouseholdContext {
   household: Household;
   activeUserId: string;
@@ -71,7 +76,8 @@ export interface HouseholdContext {
   scenes: SceneMacroCommand[];
   automationEngine: AutomationEngine;
   energyManager: EnergyManager;
-  referenceComfortWatts: number;
+  invoker: CommandInvoker;
+  alertMonitor: AlertMonitor;
 }
 
 export class SmartHomeFacade {
@@ -129,8 +135,15 @@ export class SmartHomeFacade {
     );
     return owners.length === 1 && owners[0].id === id;
   }
-  private readonly invoker = new CommandInvoker();
-  private readonly alertMonitor: AlertMonitor;
+  private nextSceneId = 1;
+
+  private get invoker(): CommandInvoker {
+    return this.getCurrentContext().invoker;
+  }
+
+  private get alertMonitor(): AlertMonitor {
+    return this.getCurrentContext().alertMonitor;
+  }
 
   private homes: HouseholdContext[] = [];
   private activeHomeId = '';
@@ -147,33 +160,30 @@ export class SmartHomeFacade {
       );
     }
 
-    // Critical emergencies in Chain of Responsibility automatically cut off high-watt plugs
-    this.alertMonitor = new AlertMonitor(() => {
-      const home = this.getCurrentContext();
-      if (!home) return;
-      for (const dev of home.homeGroup.getDevices()) {
-        if (dev.category === 'Plug' && dev.isOn()) {
-          dev.turnOff();
-        }
-      }
-      this.recordTrace(
-        '[Chain of Responsibility -> Command] CriticalAlertHandler shut off active Smart Plugs for safety.',
-      );
-    });
-
-    this.eventBus.subscribe(this.alertMonitor);
-
-    // Subscribe internal event router so active home's AutomationEngine receives sensor events
+    // Route events only to the active home, including its alert history.
     const engineRouter: IObserver = {
       update: (event) => {
         const ctx = this.getCurrentContext();
-        if (ctx) ctx.automationEngine.update(event);
+        if (!ctx) return;
+        ctx.alertMonitor.update(event);
+        ctx.automationEngine.update(event);
         this.notifyUI();
       },
     };
     this.eventBus.subscribe(engineRouter);
 
     this.seedDefaultHomes();
+  }
+
+  private householdServices(root: DeviceGroup) {
+    const invoker = new CommandInvoker();
+    const alertMonitor = new AlertMonitor(() => {
+      for (const device of root.getDevices()) {
+        if (device.category === 'Plug' && device.isOn()) device.turnOff();
+      }
+      this.recordTrace('[Chain of Responsibility] Critical alert requested a plug shutoff.');
+    });
+    return { invoker, alertMonitor, automationEngine: new AutomationEngine(invoker) };
   }
 
   // ---- UI Subscription Helper ----
@@ -246,9 +256,8 @@ export class SmartHomeFacade {
       activeUserId: owner.id,
       homeGroup: homeRoot,
       scenes: [],
-      automationEngine: new AutomationEngine(this.invoker),
+      ...this.householdServices(homeRoot),
       energyManager: new EnergyManager(),
-      referenceComfortWatts: 650,
     };
 
     // Add one starter light via Abstract Factory
@@ -391,12 +400,9 @@ export class SmartHomeFacade {
     } else if (params.category === 'Thermostat') {
       device = factory.createThermostat(id, params.name, params.roomId);
     } else if (params.category === 'Plug') {
-      device = factory.createPlug(
-        id,
-        params.name,
-        params.roomId,
-        params.loadWatts ?? params.product?.watts ?? 200,
-      );
+      const watts = params.loadWatts ?? params.product?.watts ?? 200;
+      if (!inRange(watts, PLUG_WATTS)) throw new RangeError('Load must be between 1 and 3000 W.');
+      device = factory.createPlug(id, params.name, params.roomId, watts);
     } else {
       device = factory.createSensor(
         id,
@@ -412,7 +418,6 @@ export class SmartHomeFacade {
     if (room) {
       room.add(device);
     }
-    this.recalculateReferenceWatts();
     this.recordTrace(
       `[Abstract Factory -> Adapter -> Composite] Registered ${params.brand} ${params.category} "${params.name}".`,
     );
@@ -427,7 +432,6 @@ export class SmartHomeFacade {
 
     const copy = source.clone(`dev-copy-${this.nextCopyId++}`, name.trim(), roomId);
     room.add(copy);
-    this.recalculateReferenceWatts();
     this.recordTrace(`[Prototype] Copied device "${source.getName()}" to "${copy.getName()}".`);
     this.notifyUI();
     return copy;
@@ -613,9 +617,17 @@ export class SmartHomeFacade {
     return this.getCurrentContext().scenes;
   }
 
+  private validateSceneName(name: string): void {
+    if (!name.trim()) throw new Error('Enter a scene name.');
+    if (this.getScenes().some(scene => scene.sceneName.toLowerCase() === name.trim().toLowerCase())) {
+      throw new Error('A scene with that name already exists.');
+    }
+  }
+
   public duplicateScene(sceneId: string, name: string, actions?: boolean[]): SceneMacroCommand {
     const scene = this.getScenes().find((candidate) => candidate.id === sceneId);
-    if (!scene || !name.trim()) throw new Error('Choose a scene and enter a name.');
+    if (!scene) throw new Error('Choose a scene.');
+    this.validateSceneName(name);
 
     const copy = scene.clone(`scene-copy-${this.nextCopyId++}`, name.trim(), actions);
     this.getCurrentContext().scenes.push(copy);
@@ -639,25 +651,43 @@ export class SmartHomeFacade {
   public createCustomScene(
     name: string,
     summary: string,
-    actions: Array<{ componentId: string; turnOn: boolean }>,
+    actions: SceneAction[],
   ): SceneMacroCommand {
+    name = name.trim();
+    this.validateSceneName(name);
+    if (!actions.length) throw new Error('Add at least one action.');
+
     const commands: ICommand[] = [];
-    for (const act of actions) {
-      const target =
-        this.findGroupById(act.componentId) ??
-        this.findDeviceById(act.componentId);
-      if (target) {
-        const proxy = this.wrapWithProxy(target);
-        commands.push(
-          act.turnOn ? new TurnOnCommand(proxy) : new TurnOffCommand(proxy),
-        );
+    const descriptions: string[] = [];
+    for (const action of actions) {
+      const device = this.findDeviceById(action.componentId);
+      const target = device ?? this.findGroupById(action.componentId);
+      if (!target || !target.getDevices().length) throw new Error('Choose a target with at least one device.');
+      const proxy = this.wrapWithProxy(target);
+      const label = target.getName();
+
+      if ('brightness' in action) {
+        if (device?.category !== 'Light' || !inRange(action.brightness, BRIGHTNESS)) {
+          throw new Error('Select a light and a brightness between 10% and 100%.');
+        }
+        commands.push(new TurnOnCommand(proxy),
+          new SetBrightnessCommand(device as ILightDevice, action.brightness, proxy));
+        descriptions.push(`${label} at ${action.brightness}%`);
+      } else if ('celsius' in action) {
+        if (device?.category !== 'Thermostat' || !inRange(action.celsius, AC)) {
+          throw new Error(`Select an AC and a temperature from ${AC.min} to ${AC.max}°C.`);
+        }
+        commands.push(new TurnOnCommand(proxy),
+          new SetTemperatureCommand(device as IThermostatDevice, action.celsius, proxy));
+        descriptions.push(`${label} at ${action.celsius}°C`);
+      } else {
+        commands.push(action.turnOn ? new TurnOnCommand(proxy) : new TurnOffCommand(proxy));
+        descriptions.push(`${label} ${action.turnOn ? 'on' : 'off'}`);
       }
     }
+
     const scene = new SceneMacroCommand(
-      `scene-${Date.now()}`,
-      name,
-      summary,
-      commands,
+      `scene-custom-${this.nextSceneId++}`, name, summary.trim() || descriptions.join(' · '), commands,
     );
     this.getCurrentContext().scenes.push(scene);
     this.recordTrace(
@@ -762,10 +792,12 @@ export class SmartHomeFacade {
   }
 
   public canUndo(): boolean {
-    return this.invoker.canUndo();
+    const user = this.getActiveUser();
+    return this.invoker.canUndo(user.role === 'Guest' ? user.allowedRoomIds : undefined);
   }
 
   public undoLastCommand(): string {
+    if (!this.canUndo()) return 'No command available to undo.';
     const rec = this.invoker.undoLast(this.getActiveUser().name);
     if (!rec) return 'No command available to undo.';
     this.recordTrace(
@@ -832,7 +864,7 @@ export class SmartHomeFacade {
 
   public getEnergyComparison(): PolicyComparisonRow[] {
     const ctx = this.getCurrentContext();
-    return ctx.energyManager.comparePolicies(ctx.referenceComfortWatts);
+    return ctx.energyManager.comparePolicies(this.getAllDevices());
   }
 
   public getTotalLiveWatts(): number {
@@ -863,19 +895,6 @@ export class SmartHomeFacade {
 
   public findDeviceById(deviceId: string): ISmartDevice | undefined {
     return this.getAllDevices().find((d) => d.getId() === deviceId);
-  }
-
-  private recalculateReferenceWatts(): void {
-    const ctx = this.getCurrentContext();
-    let maxPotential = 0;
-    for (const dev of ctx.homeGroup.getDevices()) {
-      if (dev.category === 'Light') maxPotential += 12;
-      else if (dev.category === 'Thermostat') maxPotential += 850;
-      else if (dev.category === 'Plug')
-        maxPotential += (dev as IPlugDevice).getLoadWatts();
-      else maxPotential += 2;
-    }
-    ctx.referenceComfortWatts = Math.max(450, maxPotential);
   }
 
   // ---- Seed Clean Realistic Demo Data ----
@@ -1027,7 +1046,7 @@ export class SmartHomeFacade {
       },
     ];
 
-    const engine1 = new AutomationEngine(this.invoker);
+    const services = this.householdServices(home1Root);
 
     // Pre-built rules via BUILDER
     const hotRoomRule = new AutomationRuleBuilder()
@@ -1044,8 +1063,8 @@ export class SmartHomeFacade {
       .thenExecute(new TurnOffCommand(ceilingLightsGroup))
       .build();
 
-    engine1.addRule(hotRoomRule);
-    engine1.addRule(midnightLightsOffRule);
+    services.automationEngine.addRule(hotRoomRule);
+    services.automationEngine.addRule(midnightLightsOffRule);
 
     const ctx1: HouseholdContext = {
       household: {
@@ -1056,9 +1075,8 @@ export class SmartHomeFacade {
       activeUserId: 'user-owner',
       homeGroup: home1Root,
       scenes: [],
-      automationEngine: engine1,
+      ...services,
       energyManager: new EnergyManager(),
-      referenceComfortWatts: 2200,
     };
 
     this.homes.push(ctx1);
@@ -1081,6 +1099,7 @@ export class SmartHomeFacade {
             25,
             this.wrapWithProxy(bedroomLight),
           ),
+          new TurnOnCommand(this.wrapWithProxy(bedroomAC)),
           new SetTemperatureCommand(
             bedroomAC,
             24,
@@ -1118,11 +1137,11 @@ export class SmartHomeFacade {
             20,
             this.wrapWithProxy(tvWallLight),
           ),
+          new TurnOnCommand(this.wrapWithProxy(livingAC)),
           new SetTemperatureCommand(livingAC, 21, this.wrapWithProxy(livingAC)),
         ],
       ),
     );
-    this.recalculateReferenceWatts();
 
     // === HOME 2: Coastal Vacation Home (demonstrates multi-home management) ===
     const home2Root = new DeviceGroup('home-2', 'North Coast Chalet', 'Home');
@@ -1164,9 +1183,8 @@ export class SmartHomeFacade {
       activeUserId: 'user-c-owner',
       homeGroup: home2Root,
       scenes: [],
-      automationEngine: new AutomationEngine(this.invoker),
+      ...this.householdServices(home2Root),
       energyManager: new EnergyManager(),
-      referenceComfortWatts: 950,
     };
     this.homes.push(ctx2);
 

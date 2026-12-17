@@ -26,9 +26,11 @@ export const MonitoringAlertsTab: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {!sensors.length && <p className="text-slate-600">Add a sensor in Devices to start monitoring.</p>}
           {sensors.map((sensor) => {
             const kind = sensor.getSensorKind();
             const val = sensor.getReading();
+            const inactive = !sensor.isOn() || sensor.getStatusName() !== 'Online';
             const min = kind === 'Temperature' ? 15 : 0;
             const max = kind === 'Temperature' ? 45 : kind === 'Power' ? 4000 : 100;
             const unit =
@@ -77,16 +79,18 @@ export const MonitoringAlertsTab: React.FC = () => {
                       <div className="text-[11px] text-slate-600">{kind} Sensor</div>
                     </div>
                   </div>
-                  <div className="text-base font-bold text-slate-900">
+                  {inactive ? <span className="text-xs text-slate-600">Inactive</span> : <div className="text-base font-bold text-slate-900">
                     {val}
                     <span className="text-xs font-normal text-slate-600 ml-0.5">
                       {unit}
                     </span>
-                  </div>
+                  </div>}
                 </div>
 
                 <input
                   type="range"
+                  aria-label={sensor.getName()}
+                  disabled={inactive}
                   min={min}
                   max={max}
                   value={val}
@@ -102,6 +106,7 @@ export const MonitoringAlertsTab: React.FC = () => {
                   {presets.map((p) => (
                     <button
                       key={p.label}
+                      disabled={inactive}
                       onClick={() =>
                         notifyFeedback(hub.updateSensorReading(sensor.getId(), p.value))
                       }

@@ -1,15 +1,9 @@
-// ============================================================================
-// GoF Pattern: STRATEGY (Behavioral)
-// Purpose: Encapsulates interchangeable energy-saving algorithms (Comfort, Eco,
-//          Away) so residents can switch policies at runtime and compare
-//          simulated daily kWh totals and cost savings.
-// ============================================================================
-
 import type {
   ILightDevice,
   ISmartDevice,
   IThermostatDevice,
 } from '../composite/IDeviceComponent';
+import { AC } from '../DeviceLimits';
 
 export type EnergyPolicyName = 'Comfort' | 'Eco' | 'Away';
 
@@ -17,81 +11,108 @@ export interface IEnergyStrategy {
   readonly name: EnergyPolicyName;
   readonly description: string;
   applyPolicy(devices: ISmartDevice[]): string;
-  estimateDailyKwh(currentTotalWatts: number): number;
+  estimateDailyKwh(devices: ISmartDevice[]): number;
 }
 
-export class ComfortEnergyStrategy implements IEnergyStrategy {
-  public readonly name: EnergyPolicyName = 'Comfort';
-  public readonly description =
-    'Full comfort: Lights at 100%, Thermostats at 21°C, all plugs stay active.';
+export const ACTIVE_HOURS = 10;
+export const RATE_PER_KWH = 0.15;
+
+type Setting = { brightness: number } | { celsius: number } | 'off' | undefined;
+
+abstract class EnergyStrategy implements IEnergyStrategy {
+  abstract readonly name: EnergyPolicyName;
+  abstract readonly description: string;
+  protected abstract setting(device: ISmartDevice): Setting;
 
   public applyPolicy(devices: ISmartDevice[]): string {
-    for (const dev of devices) {
-      if (dev.getStatusName() !== 'Online') continue;
-      if (dev.category === 'Light') {
-        dev.turnOn();
-        (dev as ILightDevice).setBrightness(100);
-      } else if (dev.category === 'Thermostat') {
-        dev.turnOn();
-        (dev as IThermostatDevice).setTemperatureCelsius(21);
-      }
-    }
-    return 'Applied Comfort Policy: 100% lighting & 21°C climate comfort.';
-  }
-
-  public estimateDailyKwh(currentTotalWatts: number): number {
-    // Assumes ~10 active hours/day at full comfort demand
-    const baseWatts = Math.max(currentTotalWatts, 450);
-    return Number(((baseWatts * 10) / 1000).toFixed(2));
-  }
-}
-
-export class EcoEnergyStrategy implements IEnergyStrategy {
-  public readonly name: EnergyPolicyName = 'Eco';
-  public readonly description =
-    'Balanced savings: Caps lights at 65% brightness and sets AC to 25°C (~28% savings).';
-
-  public applyPolicy(devices: ISmartDevice[]): string {
-    for (const dev of devices) {
-      if (dev.getStatusName() !== 'Online') continue;
-      if (dev.category === 'Light' && dev.isOn()) {
-        const light = dev as ILightDevice;
-        if (light.getBrightness() > 65) {
-          light.setBrightness(65);
+    for (const device of devices) {
+      if (device.getStatusName() !== 'Online') continue;
+      const target = this.setting(device);
+      if (target === 'off') {
+        device.turnOff();
+      } else if (target) {
+        if (!device.isOn()) device.turnOn();
+        if ('brightness' in target) {
+          (device as ILightDevice).setBrightness(target.brightness);
+        } else {
+          (device as IThermostatDevice).setTemperatureCelsius(target.celsius);
         }
-      } else if (dev.category === 'Thermostat' && dev.isOn()) {
-        (dev as IThermostatDevice).setTemperatureCelsius(25);
       }
     }
-    return 'Applied Eco Policy: Lights capped at 65% & Thermostats set to 25°C.';
+    return `Applied ${this.name}. ${this.description}`;
   }
 
-  public estimateDailyKwh(currentTotalWatts: number): number {
-    const baseWatts = Math.max(currentTotalWatts, 450);
-    return Number(((baseWatts * 10 * 0.72) / 1000).toFixed(2)); // 28% savings
+  // Preview the very same settings without changing devices or sending events.
+  public estimateDailyKwh(devices: ISmartDevice[]): number {
+    const watts = devices.reduce((total, device) => {
+      const target =
+        device.getStatusName() === 'Online' ? this.setting(device) : undefined;
+      if (!target) return total + device.getPowerUsage();
+      if (target === 'off') return total;
+      if ('brightness' in target) {
+        return (
+          total + (device as ILightDevice).wattsAtBrightness(target.brightness)
+        );
+      }
+      return (
+        total + (device as IThermostatDevice).wattsAtTemperature(target.celsius)
+      );
+    }, 0);
+    return (watts * ACTIVE_HOURS) / 1000;
   }
 }
 
-export class AwayEnergyStrategy implements IEnergyStrategy {
-  public readonly name: EnergyPolicyName = 'Away';
-  public readonly description =
-    'Maximum savings: Turns off lights & nonessential plugs, puts AC in 28°C standby, keeps sensors active (~58% savings).';
+export class ComfortEnergyStrategy extends EnergyStrategy {
+  readonly name = 'Comfort';
+  readonly description =
+    'Turns on lights at 100% and sets all AC units to 21°C.';
 
-  public applyPolicy(devices: ISmartDevice[]): string {
-    for (const dev of devices) {
-      if (dev.getStatusName() !== 'Online') continue;
-      if (dev.category === 'Light' || (dev.category === 'Plug' && !dev.product?.keepPowered)) {
-        dev.turnOff();
-      } else if (dev.category === 'Thermostat' && dev.isOn()) {
-        (dev as IThermostatDevice).setTemperatureCelsius(28);
-      }
-    }
-    return 'Applied Away Policy: Non-essential lights/plugs OFF & Thermostats at 28°C.';
+  protected setting(device: ISmartDevice): Setting {
+    if (device.category === 'Light') return { brightness: 100 };
+    if (device.category === 'Thermostat') return { celsius: 21 };
   }
+}
 
-  public estimateDailyKwh(currentTotalWatts: number): number {
-    const baseWatts = Math.max(currentTotalWatts, 450);
-    return Number(((baseWatts * 10 * 0.42) / 1000).toFixed(2)); // 58% savings
+function efficientTarget(device: IThermostatDevice, target: number): Setting {
+  const current = device.getTemperatureCelsius();
+  // A saving policy should never move the setpoint farther from the minimum.
+  if (Math.abs(current - AC.lowestPower) > Math.abs(target - AC.lowestPower)) {
+    return { celsius: target };
+  }
+}
+
+export class EcoEnergyStrategy extends EnergyStrategy {
+  readonly name = 'Eco';
+  readonly description =
+    'Caps active lights at 65%. Sets running AC units to 25°C if it reduces power.';
+
+  protected setting(device: ISmartDevice): Setting {
+    if (!device.isOn()) return;
+    if (device.category === 'Light') {
+      return {
+        brightness: Math.min((device as ILightDevice).getBrightness(), 65),
+      };
+    }
+    if (device.category === 'Thermostat')
+      return efficientTarget(device as IThermostatDevice, 25);
+  }
+}
+
+export class AwayEnergyStrategy extends EnergyStrategy {
+  readonly name = 'Away';
+  readonly description =
+    'Turns off lights and nonessential plugs. Sets running AC units to 28°C if it reduces power.';
+
+  protected setting(device: ISmartDevice): Setting {
+    if (!device.isOn()) return;
+    if (
+      device.category === 'Light' ||
+      (device.category === 'Plug' && !device.product?.keepPowered)
+    ) {
+      return 'off';
+    }
+    if (device.category === 'Thermostat')
+      return efficientTarget(device as IThermostatDevice, 28);
   }
 }
 
@@ -117,28 +138,27 @@ export class EnergyManager {
     return this.activeStrategy;
   }
 
-  public setStrategy(policyName: EnergyPolicyName, devices: ISmartDevice[]): string {
+  public setStrategy(
+    policyName: EnergyPolicyName,
+    devices: ISmartDevice[],
+  ): string {
     this.activeStrategy = this.strategies[policyName];
     return this.activeStrategy.applyPolicy(devices);
   }
 
-  public comparePolicies(referenceComfortWatts: number): PolicyComparisonRow[] {
-    const ratePerKwh = 0.15; // $0.15 per kWh simulated tariff
-    const comfortKwh = this.strategies.Comfort.estimateDailyKwh(referenceComfortWatts);
-
-    return (['Comfort', 'Eco', 'Away'] as EnergyPolicyName[]).map((name) => {
-      const strat = this.strategies[name];
-      const dailyKwh = strat.estimateDailyKwh(referenceComfortWatts);
-      const savingsPercent =
-        comfortKwh > 0 ? Math.round(((comfortKwh - dailyKwh) / comfortKwh) * 100) : 0;
-
+  public comparePolicies(devices: ISmartDevice[]): PolicyComparisonRow[] {
+    const comfortKwh = this.strategies.Comfort.estimateDailyKwh(devices);
+    return Object.values(this.strategies).map((strategy) => {
+      const dailyKwh = strategy.estimateDailyKwh(devices);
       return {
-        policy: name,
-        description: strat.description,
+        policy: strategy.name,
+        description: strategy.description,
         dailyKwh,
-        dailyCostUsd: Number((dailyKwh * ratePerKwh).toFixed(2)),
-        savingsPercent,
-        isActive: this.activeStrategy.name === name,
+        dailyCostUsd: Math.round(dailyKwh * RATE_PER_KWH * 100) / 100,
+        savingsPercent: comfortKwh
+          ? Math.round(100 * (1 - dailyKwh / comfortKwh))
+          : 0,
+        isActive: strategy === this.activeStrategy,
       };
     });
   }

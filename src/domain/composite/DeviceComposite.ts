@@ -125,13 +125,24 @@ export class DeviceGroup implements IDeviceComponent {
   }
 
   public turnOn(): string {
-    this.children.forEach((child) => child.turnOn());
-    return `Turned ON all devices in ${this.level} "${this.name}".`;
+    return this.setPower(true);
   }
 
   public turnOff(): string {
-    this.children.forEach((child) => child.turnOff());
-    return `Turned OFF all devices in ${this.level} "${this.name}".`;
+    return this.setPower(false);
+  }
+
+  private setPower(on: boolean): string {
+    const devices = this.getDevices();
+    const available = devices.filter((d) =>
+      d.getStatusName() === 'Online' || (!on && d.getStatusName() === 'Fault')
+    ).length;
+    if (!available) return `Blocked: No available devices in "${this.name}".`;
+    this.children.forEach((child) => on ? child.turnOn() : child.turnOff());
+    if (available < devices.length) {
+      return `Partial: ${available} of ${devices.length} devices responded in "${this.name}".`;
+    }
+    return `Turned ${on ? 'ON' : 'OFF'} all devices in ${this.level} "${this.name}".`;
   }
 
   public getPowerUsage(): number {

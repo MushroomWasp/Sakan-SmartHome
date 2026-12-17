@@ -1,3 +1,4 @@
+import { PLUG_WATTS } from '../domain/DeviceLimits';
 import { useState, useRef, useEffect } from 'react';
 import { Plus, X, Check, ChevronLeft } from 'lucide-react';
 import { useHub } from './HubContext';
@@ -380,8 +381,8 @@ function SetupDialog({
                   Power (W)
                   <input
                     type="number"
-                    min="1"
-                    max="3000"
+                    min={PLUG_WATTS.min}
+                    max={PLUG_WATTS.max}
                     required
                     value={watts}
                     onChange={(e) => setWatts(e.target.value)}

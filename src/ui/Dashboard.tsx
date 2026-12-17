@@ -1,3 +1,5 @@
+import { SceneComposer } from './SceneComposer';
+import { AC, BRIGHTNESS } from '../domain/DeviceLimits';
 import { productFor } from '../domain/Catalog';
 import { Setup } from './DeviceSetup';
 import { useState } from 'react';
@@ -47,6 +49,7 @@ export function DeviceCard({ device: d }: { device: ISmartDevice }) {
             role="switch"
             aria-label={d.getName()}
             aria-checked={on}
+            disabled={!online && !(status === 'Fault' && on)}
             onClick={() => report(hub.setComponentPower(id, !on))}
           >
             <i />
@@ -71,9 +74,9 @@ export function DeviceCard({ device: d }: { device: ISmartDevice }) {
             <input
               aria-label={d.getName() + ' brightness'}
               type="range"
-              min={10}
-              max={100}
-              step={5}
+              min={BRIGHTNESS.min}
+              max={BRIGHTNESS.max}
+              step={1}
               value={brightness}
               onChange={(e) =>
                 report(hub.adjustLightBrightness(id, +e.target.value))
@@ -85,13 +88,18 @@ export function DeviceCard({ device: d }: { device: ISmartDevice }) {
           <>
             <button
               aria-label="Lower temperature"
+              disabled={temp <= AC.min}
               onClick={() => report(hub.adjustThermostatTemp(id, temp - 1))}
             >
               <Minus size={15} />
             </button>
-            {temp}°C
+            <span className="ac-target">
+              {temp}°C
+              <small>{temp === AC.lowestPower ? 'Lowest draw' : `${AC.min}–${AC.max}°C`}</small>
+            </span>
             <button
               aria-label="Raise temperature"
+              disabled={temp >= AC.max}
               onClick={() => report(hub.adjustThermostatTemp(id, temp + 1))}
             >
               <Plus size={15} />
@@ -99,7 +107,7 @@ export function DeviceCard({ device: d }: { device: ISmartDevice }) {
           </>
         ) : (
           <span>
-            {d.category === 'Plug'
+            {!online ? 'Controls unavailable' : d.category === 'Plug'
               ? on
                 ? 'Power on'
                 : 'Power off'
@@ -200,12 +208,7 @@ export function Dashboard({ navigate }: { navigate: (index: number) => void }) {
                 </button>
               );
             })}
-            {!scenes.length && (
-              <button onClick={() => navigate(1)}>
-                <Plus size={18} />
-                Create a scene
-              </button>
-            )}
+            {!scenes.length && <SceneComposer />}
           </div>
         </section>
       </div>

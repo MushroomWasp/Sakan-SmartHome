@@ -7,12 +7,18 @@
 
 import type {
   IDeviceComponent,
+  ISmartDevice,
   ILightDevice,
   IThermostatDevice,
 } from '../composite/IDeviceComponent';
 import { DeviceAccessProxy } from '../proxy/DeviceAccessProxy';
 
+function failed(result: string): boolean {
+  return /^(Access Denied|Blocked|Fault Error)/.test(result);
+}
+
 export interface ICommand {
+  getUndoDevices(): ISmartDevice[];
   // Prototype copies retain their receivers and start with fresh undo state.
   clone(): ICommand;
   execute(): string;
@@ -33,16 +39,21 @@ export class TurnOnCommand implements ICommand {
   public execute(): string {
     this.previousStates.clear();
     for (const dev of this.target.getDevices()) {
-      this.previousStates.set(dev.getId(), dev.isOn());
+      if (dev.getStatusName() === 'Online') this.previousStates.set(dev.getId(), dev.isOn());
     }
     const result = this.target.turnOn();
-    this.wasAllowed = !result.startsWith('Access Denied');
+    this.wasAllowed = !failed(result);
     return result;
   }
 
+  public getUndoDevices(): ISmartDevice[] {
+    if (!this.wasAllowed) return [];
+    return this.target.getDevices().filter((device) => this.previousStates.has(device.getId()));
+  }
+
   public undo(): string {
-    if (!this.wasAllowed) return `Nothing to undo (previous action was denied).`;
-    for (const dev of this.target.getDevices()) {
+    if (!this.wasAllowed) return 'Nothing to undo.';
+    for (const dev of this.getUndoDevices()) {
       const wasOn = this.previousStates.get(dev.getId());
       if (wasOn === false) dev.turnOff();
     }
@@ -67,16 +78,21 @@ export class TurnOffCommand implements ICommand {
   public execute(): string {
     this.previousStates.clear();
     for (const dev of this.target.getDevices()) {
-      this.previousStates.set(dev.getId(), dev.isOn());
+      if (dev.getStatusName() === 'Online') this.previousStates.set(dev.getId(), dev.isOn());
     }
     const result = this.target.turnOff();
-    this.wasAllowed = !result.startsWith('Access Denied');
+    this.wasAllowed = !failed(result);
     return result;
   }
 
+  public getUndoDevices(): ISmartDevice[] {
+    if (!this.wasAllowed) return [];
+    return this.target.getDevices().filter((device) => this.previousStates.has(device.getId()));
+  }
+
   public undo(): string {
-    if (!this.wasAllowed) return `Nothing to undo (previous action was denied).`;
-    for (const dev of this.target.getDevices()) {
+    if (!this.wasAllowed) return 'Nothing to undo.';
+    for (const dev of this.getUndoDevices()) {
       const wasOn = this.previousStates.get(dev.getId());
       if (wasOn === true) dev.turnOn();
     }
@@ -108,13 +124,17 @@ export class SetBrightnessCommand implements ICommand {
     this.previousBrightness = this.light.getBrightness();
     const run = () => this.light.setBrightness(this.newBrightness);
     const result = this.proxy ? this.proxy.executeAuthorizedAction(run) : run();
-    this.wasAllowed = !result.startsWith('Access Denied');
+    this.wasAllowed = !failed(result);
     return result;
   }
 
   public undo(): string {
     if (!this.wasAllowed) return `Nothing to undo.`;
     return this.light.setBrightness(this.previousBrightness);
+  }
+
+  public getUndoDevices(): ISmartDevice[] {
+    return this.wasAllowed ? [this.light] : [];
   }
 
   public getDescription(): string {
@@ -142,13 +162,17 @@ export class SetTemperatureCommand implements ICommand {
     this.previousTemp = this.thermostat.getTemperatureCelsius();
     const run = () => this.thermostat.setTemperatureCelsius(this.newTempCelsius);
     const result = this.proxy ? this.proxy.executeAuthorizedAction(run) : run();
-    this.wasAllowed = !result.startsWith('Access Denied');
+    this.wasAllowed = !failed(result);
     return result;
   }
 
   public undo(): string {
     if (!this.wasAllowed) return `Nothing to undo.`;
     return this.thermostat.setTemperatureCelsius(this.previousTemp);
+  }
+
+  public getUndoDevices(): ISmartDevice[] {
+    return this.wasAllowed ? [this.thermostat] : [];
   }
 
   public getDescription(): string {
@@ -167,8 +191,11 @@ export class SceneMacroCommand implements ICommand {
 
   public execute(): string {
     const results = this.commands.map((cmd) => cmd.execute());
-    const denied = results.find((r) => r.startsWith('Access Denied'));
-    if (denied) return `Scene "${this.sceneName}" partially blocked: ${denied}`;
+    const failures = results.filter(failed);
+    if (!results.length) return 'Blocked: This scene has no actions.';
+    if (failures.length === results.length) return failures[0];
+    const issue = failures[0] ?? results.find((result) => result.startsWith('Partial:'));
+    if (issue) return `Scene "${this.sceneName}" ran with skipped actions. ${issue}`;
     return `Activated Scene "${this.sceneName}" (${this.commands.length} actions applied).`;
   }
 
@@ -181,6 +208,10 @@ export class SceneMacroCommand implements ICommand {
 
   public getDescription(): string {
     return `Activate Scene: "${this.sceneName}"`;
+  }
+
+  public getUndoDevices(): ISmartDevice[] {
+    return this.commands.flatMap((command) => command.getUndoDevices());
   }
 
   public getActionDescriptions(): string[] {
@@ -228,13 +259,14 @@ export class CommandInvoker {
       result,
     };
     this.history.unshift(record);
-    if (!result.startsWith('Access Denied') && !result.startsWith('Blocked')) {
+    if (!failed(result) && execution.getUndoDevices().length) {
       this.undoStack.push(execution);
     }
     return record;
   }
 
   public undoLast(triggeredBy: string): ExecutionRecord | null {
+    if (!this.canUndo()) return null;
     const lastCmd = this.undoStack.pop();
     if (!lastCmd) return null;
 
@@ -254,7 +286,10 @@ export class CommandInvoker {
     return this.history;
   }
 
-  public canUndo(): boolean {
-    return this.undoStack.length > 0;
+  public canUndo(allowedRoomIds?: string[]): boolean {
+    const last = this.undoStack[this.undoStack.length - 1];
+    return !!last && last.getUndoDevices().every((device) =>
+      device.getStatusName() === 'Online' && (!allowedRoomIds || allowedRoomIds.includes(device.roomId))
+    );
   }
 }

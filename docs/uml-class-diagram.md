@@ -22,6 +22,7 @@ classDiagram
         -alertMonitor: AlertMonitor
         +registerDevice(params) ISmartDevice
         +setComponentPower(id, turnOn) string
+        +createCustomScene(name, summary, actions) SceneMacroCommand
         +activateScene(sceneId) string
         +createAutomationRule(params) AutomationRule
         +updateSensorReading(sensorId, val) string
@@ -243,7 +244,11 @@ classDiagram
     class IEnergyStrategy {
         <<interface>>
         +applyPolicy(devices: ISmartDevice[]) string
-        +estimateDailyKwh(watts: number) number
+        +estimateDailyKwh(devices: ISmartDevice[]) number
+    }
+    class EnergyStrategy {
+        <<abstract>>
+        #setting(device) Setting
     }
     class ComfortEnergyStrategy
     class EcoEnergyStrategy
@@ -251,12 +256,13 @@ classDiagram
     class EnergyManager {
         -activeStrategy: IEnergyStrategy
         +setStrategy(name, devices) string
-        +comparePolicies(watts) PolicyComparisonRow[]
+        +comparePolicies(devices) PolicyComparisonRow[]
     }
 
-    IEnergyStrategy <|.. ComfortEnergyStrategy
-    IEnergyStrategy <|.. EcoEnergyStrategy
-    IEnergyStrategy <|.. AwayEnergyStrategy
+    IEnergyStrategy <|.. EnergyStrategy
+    EnergyStrategy <|-- ComfortEnergyStrategy
+    EnergyStrategy <|-- EcoEnergyStrategy
+    EnergyStrategy <|-- AwayEnergyStrategy
     EnergyManager o-- IEnergyStrategy : activeStrategy
 
     %% ==================== FACADE LINKS ====================
