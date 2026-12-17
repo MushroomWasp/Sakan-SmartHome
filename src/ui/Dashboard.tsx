@@ -1,20 +1,18 @@
+import { HomeTour } from './tour/HomeTour';
 import { SceneComposer } from './SceneComposer';
 import { AC, BRIGHTNESS } from '../domain/DeviceLimits';
 import { productFor } from '../domain/Catalog';
 import { Setup } from './DeviceSetup';
 import { useState } from 'react';
 import {
+  Zap,
   MoonStar,
   Plane,
   Clapperboard,
   Play,
   RotateCcw,
   Plus,
-  Zap,
-  Leaf,
-  Cpu,
   Sparkles,
-  CalendarDays,
   Sun,
   Minus,
 } from 'lucide-react';
@@ -95,7 +93,11 @@ export function DeviceCard({ device: d }: { device: ISmartDevice }) {
             </button>
             <span className="ac-target">
               {temp}°C
-              <small>{temp === AC.lowestPower ? 'Lowest draw' : `${AC.min}–${AC.max}°C`}</small>
+              <small>
+                {temp === AC.lowestPower
+                  ? 'Lowest draw'
+                  : `${AC.min}–${AC.max}°C`}
+              </small>
             </span>
             <button
               aria-label="Raise temperature"
@@ -107,11 +109,13 @@ export function DeviceCard({ device: d }: { device: ISmartDevice }) {
           </>
         ) : (
           <span>
-            {!online ? 'Controls unavailable' : d.category === 'Plug'
-              ? on
-                ? 'Power on'
-                : 'Power off'
-              : d.getSummary()}
+            {!online
+              ? 'Controls unavailable'
+              : d.category === 'Plug'
+                ? on
+                  ? 'Power on'
+                  : 'Power off'
+                : d.getSummary()}
           </span>
         )}
       </div>
@@ -127,8 +131,6 @@ const sceneStyles: Record<string, [typeof MoonStar, string]> = {
 export function Dashboard({ navigate }: { navigate: (index: number) => void }) {
   const { hub, notifyFeedback } = useHub();
   const [room, setRoom] = useState('');
-  const now = new Date(),
-    hour = now.getHours();
   const devices = hub.getAllDevices();
   const scenes = hub.getScenes();
   const priority = ['dev-t1', 'dev-l2', 'dev-fridge', 'dev-tv'];
@@ -141,77 +143,44 @@ export function Dashboard({ navigate }: { navigate: (index: number) => void }) {
     .sort((a, b) => rank(a) - rank(b));
   return (
     <>
-      <div className="overview">
-        <section className="hero">
-          <div>
-            <CalendarDays size={16} />
-            {now.toLocaleDateString('en-US', {
-              weekday: 'long',
-              month: 'long',
-              day: 'numeric',
-              year: 'numeric',
-            })}
+      <HomeTour navigate={navigate} />
+      <section className="quick">
+        <div className="row sectionTitle">
+          <h2>Quick scenes</h2>
+          <div className="flex gap-4">
+            <button
+              disabled={!hub.canUndo()}
+              onClick={() => notifyFeedback(hub.undoLastCommand())}
+            >
+              <RotateCcw size={15} />
+              Undo
+            </button>
+            <button onClick={() => navigate(1)}>Manage</button>
           </div>
-          <h2>
-            Good {hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'},{' '}
-            {hub.getActiveUser().name.split(' (')[0]}!
-          </h2>
-          <div className="metrics">
-            <button onClick={() => navigate(2)}>
-              <Cpu />
-              {
-                devices.filter((d) => d.getStatusName() === 'Online').length
-              }{' '}
-              online
-            </button>
-            <button onClick={() => navigate(5)}>
-              <Zap />
-              {hub.getTotalLiveWatts()} W
-            </button>
-            <button onClick={() => navigate(5)}>
-              <Leaf />
-              {hub.getActiveEnergyPolicy()}
-            </button>
-          </div>
-        </section>
-        <section className="quick">
-          <div className="row sectionTitle">
-            <h2>Quick scenes</h2>
-            <div className="flex gap-4">
+        </div>
+        <div className="scenes">
+          {scenes.map((s) => {
+            const [Icon, tone] = sceneStyles[s.id] ?? [Sparkles, 'custom'];
+            return (
               <button
-                disabled={!hub.canUndo()}
-                onClick={() => notifyFeedback(hub.undoLastCommand())}
+                key={s.id}
+                className={tone}
+                title={s.summary}
+                onClick={() => notifyFeedback(hub.activateScene(s.id))}
               >
-                <RotateCcw size={15} />
-                Undo
+                <span>
+                  <Icon size={22} />
+                </span>
+                {s.sceneName}
+                <i>
+                  <Play size={14} fill="currentColor" />
+                </i>
               </button>
-              <button onClick={() => navigate(1)}>Manage</button>
-            </div>
-          </div>
-          <div className="scenes">
-            {scenes.map((s) => {
-              const [Icon, tone] = sceneStyles[s.id] ?? [Sparkles, 'custom'];
-              return (
-                <button
-                  key={s.id}
-                  className={tone}
-                  title={s.summary}
-                  onClick={() => notifyFeedback(hub.activateScene(s.id))}
-                >
-                  <span>
-                    <Icon size={22} />
-                  </span>
-                  {s.sceneName}
-                  <i>
-                    <Play size={14} fill="currentColor" />
-                  </i>
-                </button>
-              );
-            })}
-            {!scenes.length && <SceneComposer />}
-          </div>
-        </section>
-      </div>
+            );
+          })}
+          {!scenes.length && <SceneComposer />}
+        </div>
+      </section>
       <div className="row sectionTitle">
         <h2>
           My devices <sup>{visible.length}</sup>
