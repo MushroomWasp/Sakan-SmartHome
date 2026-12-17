@@ -48,26 +48,24 @@ export interface IDeviceFactory {
 }
 
 export class BrandADeviceFactory implements IDeviceFactory {
-  public readonly brandName: BrandName = 'BrandA (Philips)';
-
-  constructor(private readonly eventBus: EventSubject) {}
+  constructor(private readonly eventBus: EventSubject, public readonly brandName: BrandName = 'Philips') {}
 
   public createLight(id: string, name: string, roomId: string): ILightDevice {
     const raw = new BrandAVendorLight();
     raw.switchLight(true);
-    return new BrandALightAdapter(id, name, roomId, this.eventBus, raw);
+    return new BrandALightAdapter(id, name, roomId, this.eventBus, raw, this.brandName);
   }
 
   public createThermostat(id: string, name: string, roomId: string): IThermostatDevice {
     const raw = new BrandAVendorThermostat();
-    return new BrandAThermostatAdapter(id, name, roomId, this.eventBus, raw);
+    return new BrandAThermostatAdapter(id, name, roomId, this.eventBus, raw, this.brandName);
   }
 
   public createPlug(id: string, name: string, roomId: string, loadWatts = 180): IPlugDevice {
     const raw = new BrandAVendorPlug();
     raw.applianceWatts = loadWatts;
     raw.connectPower();
-    return new BrandAPlugAdapter(id, name, roomId, this.eventBus, raw);
+    return new BrandAPlugAdapter(id, name, roomId, this.eventBus, raw, this.brandName);
   }
 
   public createSensor(
@@ -91,7 +89,7 @@ export class BrandADeviceFactory implements IDeviceFactory {
 }
 
 export class BrandBDeviceFactory implements IDeviceFactory {
-  public readonly brandName: BrandName = 'BrandB (Xiaomi)';
+  public readonly brandName: BrandName = 'Xiaomi';
 
   constructor(private readonly eventBus: EventSubject) {}
 

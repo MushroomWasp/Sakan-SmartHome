@@ -1,3 +1,4 @@
+import {Setup} from '../DeviceSetup'
 import { DeviceCard } from '../Dashboard';
 import React, { useState } from 'react';
 import {
@@ -64,7 +65,7 @@ export const RoomsScenesTab: React.FC = () => {
   const renderDeviceCard = (device: ISmartDevice) => <DeviceCard key={device.getId()} device={device} />;
   return (
     <div className="space-y-6">
-      {/* Scenes Bar (COMMAND - MacroCommand) */}
+      <div className="row"><h2>Rooms & scenes</h2><Setup place/></div>{/* Scenes Bar (COMMAND - MacroCommand) */}
       <section className="bg-white border border-slate-200 rounded-2xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>

@@ -1,3 +1,5 @@
+import { productFor } from '../domain/Catalog';
+import { Setup } from './DeviceSetup';
 import { useState } from 'react';
 import {
   MoonStar,
@@ -16,37 +18,13 @@ import {
 } from 'lucide-react';
 import type {
   ISmartDevice,
-  ISensorDevice,
   ILightDevice,
   IThermostatDevice,
 } from '../domain/composite/IDeviceComponent';
 import { useHub } from './HubContext';
 
-const special: Record<string, string> = {
-  'dev-l1': '929001953301',
-  'dev-l2': '929002422702',
-  'dev-l3': '929001953101',
-  'dev-l4': '9290023349',
-  'dev-t2': 'BAC-001',
-};
-const models = {
-  Light: '9290012573A',
-  Thermostat: 'BAC-003',
-  Plug: 'SP-EUC01',
-  Temperature: 'WSDCGQ11LM',
-  Power: 'PC311-Z-TY',
-  Smoke: 'SMART-SMOKE10',
-};
-export function DevicePhoto({ device: d }: { device: ISmartDevice }) {
-  const kind =
-    d.category === 'Sensor' ? (d as ISensorDevice).getSensorKind() : d.category;
-  return (
-    <img
-      alt=""
-      className="product"
-      src={'/haven/' + (special[d.getId()] ?? models[kind]) + '.png'}
-    />
-  );
+export function DevicePhoto({ device }: { device: ISmartDevice }) {
+  return <img alt="" className="product" src={productFor(device).photo} />;
 }
 export function DeviceCard({ device: d }: { device: ISmartDevice }) {
   const { hub, notifyFeedback: report } = useHub();
@@ -62,21 +40,25 @@ export function DeviceCard({ device: d }: { device: ISmartDevice }) {
       : null;
   return (
     <article className="device">
-      <div className="row">
-        <span className={'signal ' + status}>{status}</span>
-        <button
-          role="switch"
-          aria-label={d.getName()}
-          aria-checked={on}
-          onClick={() => report(hub.setComponentPower(id, !on))}
-        >
-          <i />
-        </button>
+      <div className="visual">
+        <div className="row">
+          <span className={'signal ' + status}>{status}</span>
+          <button
+            role="switch"
+            aria-label={d.getName()}
+            aria-checked={on}
+            onClick={() => report(hub.setComponentPower(id, !on))}
+          >
+            <i />
+          </button>
+        </div>
+        <DevicePhoto device={d} />
       </div>
-      <DevicePhoto device={d} />
       <h3>{d.getName()}</h3>
       <div className="row meta">
-        <span>{hub.findGroupById(d.roomId)?.getName()}</span>
+        <span>
+          {d.brand} · {hub.findGroupById(d.roomId)?.getName()}
+        </span>
         <span>
           <Zap size={13} />
           {d.getPowerUsage()} W
@@ -116,7 +98,13 @@ export function DeviceCard({ device: d }: { device: ISmartDevice }) {
             </button>
           </>
         ) : (
-          <span>{d.getSummary()}</span>
+          <span>
+            {d.category === 'Plug'
+              ? on
+                ? 'Power on'
+                : 'Power off'
+              : d.getSummary()}
+          </span>
         )}
       </div>
     </article>
@@ -135,87 +123,97 @@ export function Dashboard({ navigate }: { navigate: (index: number) => void }) {
     hour = now.getHours();
   const devices = hub.getAllDevices();
   const scenes = hub.getScenes();
-  const visible = devices.filter((d) => !room || room === d.roomId);
+  const priority = ['dev-t1', 'dev-l2', 'dev-fridge', 'dev-tv'];
+  const rank = (d: ISmartDevice) => {
+    const i = priority.indexOf(d.getId());
+    return i < 0 ? priority.length : i;
+  };
+  const visible = devices
+    .filter((d) => !room || room === d.roomId)
+    .sort((a, b) => rank(a) - rank(b));
   return (
     <>
-      <section className="hero">
-        <div>
-          <CalendarDays size={16} />
-          {now.toLocaleDateString('en-US', {
-            weekday: 'long',
-            month: 'long',
-            day: 'numeric',
-            year: 'numeric',
-          })}
-        </div>
-        <h2>
-          Good {hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'},{' '}
-          {hub.getActiveUser().name.split(' (')[0]}!
-        </h2>
-        <div className="metrics">
-          <button onClick={() => navigate(2)}>
-            <Cpu />
-            {devices.filter((d) => d.getStatusName() === 'Online').length}{' '}
-            online
-          </button>
-          <button onClick={() => navigate(5)}>
-            <Zap />
-            {hub.getTotalLiveWatts()} W
-          </button>
-          <button onClick={() => navigate(5)}>
-            <Leaf />
-            {hub.getActiveEnergyPolicy()}
-          </button>
-        </div>
-      </section>
-      <div className="row sectionTitle">
-        <h2>Quick scenes</h2>
-        <div className="flex gap-4">
-          <button
-            disabled={!hub.canUndo()}
-            onClick={() => notifyFeedback(hub.undoLastCommand())}
-          >
-            <RotateCcw size={15} />
-            Undo
-          </button>
-          <button onClick={() => navigate(1)}>Manage scenes</button>
-        </div>
-      </div>
-      <div className="scenes">
-        {scenes.map((s) => {
-          const [Icon, tone] = sceneStyles[s.id] ?? [Sparkles, 'custom'];
-          return (
-            <button
-              key={s.id}
-              className={tone}
-              title={s.summary}
-              onClick={() => notifyFeedback(hub.activateScene(s.id))}
-            >
-              <span>
-                <Icon size={22} />
-              </span>
-              {s.sceneName}
-              <i>
-                <Play size={14} fill="currentColor" />
-              </i>
+      <div className="overview">
+        <section className="hero">
+          <div>
+            <CalendarDays size={16} />
+            {now.toLocaleDateString('en-US', {
+              weekday: 'long',
+              month: 'long',
+              day: 'numeric',
+              year: 'numeric',
+            })}
+          </div>
+          <h2>
+            Good {hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'},{' '}
+            {hub.getActiveUser().name.split(' (')[0]}!
+          </h2>
+          <div className="metrics">
+            <button onClick={() => navigate(2)}>
+              <Cpu />
+              {
+                devices.filter((d) => d.getStatusName() === 'Online').length
+              }{' '}
+              online
             </button>
-          );
-        })}
-        {!scenes.length && (
-          <button onClick={() => navigate(1)}>
-            <Plus size={18} />
-            Create a scene
-          </button>
-        )}
+            <button onClick={() => navigate(5)}>
+              <Zap />
+              {hub.getTotalLiveWatts()} W
+            </button>
+            <button onClick={() => navigate(5)}>
+              <Leaf />
+              {hub.getActiveEnergyPolicy()}
+            </button>
+          </div>
+        </section>
+        <section className="quick">
+          <div className="row sectionTitle">
+            <h2>Quick scenes</h2>
+            <div className="flex gap-4">
+              <button
+                disabled={!hub.canUndo()}
+                onClick={() => notifyFeedback(hub.undoLastCommand())}
+              >
+                <RotateCcw size={15} />
+                Undo
+              </button>
+              <button onClick={() => navigate(1)}>Manage</button>
+            </div>
+          </div>
+          <div className="scenes">
+            {scenes.map((s) => {
+              const [Icon, tone] = sceneStyles[s.id] ?? [Sparkles, 'custom'];
+              return (
+                <button
+                  key={s.id}
+                  className={tone}
+                  title={s.summary}
+                  onClick={() => notifyFeedback(hub.activateScene(s.id))}
+                >
+                  <span>
+                    <Icon size={22} />
+                  </span>
+                  {s.sceneName}
+                  <i>
+                    <Play size={14} fill="currentColor" />
+                  </i>
+                </button>
+              );
+            })}
+            {!scenes.length && (
+              <button onClick={() => navigate(1)}>
+                <Plus size={18} />
+                Create a scene
+              </button>
+            )}
+          </div>
+        </section>
       </div>
       <div className="row sectionTitle">
         <h2>
           My devices <sup>{visible.length}</sup>
         </h2>
-        <button className="primary" onClick={() => navigate(2)}>
-          <Plus size={17} />
-          Add device
-        </button>
+        <Setup roomId={room} onAdded={setRoom} />
       </div>
       <div className="rooms">
         {[

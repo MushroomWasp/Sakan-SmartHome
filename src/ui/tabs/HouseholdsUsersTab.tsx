@@ -13,17 +13,18 @@ export const HouseholdsUsersTab: React.FC = () => {
   // New user registration form
   const [userName, setUserName] = useState('');
   const [role, setRole] = useState<UserRole>('Guest');
-  const [guestRooms, setGuestRooms] = useState<string[]>([rooms[0]?.getId() ?? '']);
+  const [guestRooms, setGuestRooms] = useState<string[]>([
+    rooms[0]?.getId() ?? '',
+  ]);
 
   // New household creation form
   const [homeName, setHomeName] = useState('');
-  const [ownerName, setOwnerName] = useState('Omar (Owner)');
+  const [ownerName, setOwnerName] = useState('Omar');
 
   const handleAddUser = (e: React.FormEvent) => {
     e.preventDefault();
     if (!userName.trim()) return;
-    const allowed =
-      role === 'Guest' ? guestRooms : rooms.map((r) => r.getId());
+    const allowed = role === 'Guest' ? guestRooms : rooms.map((r) => r.getId());
     notifyFeedback(hub.registerUser(userName.trim(), role, allowed));
     setUserName('');
   };
@@ -47,7 +48,8 @@ export const HouseholdsUsersTab: React.FC = () => {
               Households Management ({households.length} Homes)
             </h2>
             <p className="text-xs text-slate-600 mt-0.5">
-              Supervise one or more homes and manage per-home residents and guest rules.
+              Supervise one or more homes and manage per-home residents and
+              guest rules.
             </p>
           </div>
         </div>
@@ -75,7 +77,10 @@ export const HouseholdsUsersTab: React.FC = () => {
           })}
         </div>
 
-        <form onSubmit={handleCreateHome} className="pt-3 border-t border-slate-200 flex flex-wrap gap-2">
+        <form
+          onSubmit={handleCreateHome}
+          className="pt-3 border-t border-slate-200 flex flex-wrap gap-2"
+        >
           <input
             type="text"
             placeholder="New Household Name (e.g., Alexandria Flat)"
@@ -110,14 +115,16 @@ export const HouseholdsUsersTab: React.FC = () => {
             </span>
           </h2>
           <p className="text-xs text-slate-600 mt-0.5">
-            Switch to a Guest account and try controlling devices outside their allowed
-            rooms—DeviceAccessProxy blocks unauthorized calls and alerts residents.
+            Switch to a Guest account and try controlling devices outside their
+            allowed rooms—DeviceAccessProxy blocks unauthorized calls and alerts
+            residents.
           </p>
         </div>
 
         <div className="space-y-3">
           {activeHome.users.map((user) => {
             const isSelected = user.id === activeUser.id;
+            const lastOwner = hub.isLastOwner(user.id);
 
             return (
               <div
@@ -130,7 +137,9 @@ export const HouseholdsUsersTab: React.FC = () => {
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-semibold text-sm text-slate-900">{user.name}</span>
+                    <span className="font-semibold text-sm text-slate-900">
+                      {user.name}
+                    </span>
                     <span
                       className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
                         user.role === 'Owner'
@@ -146,9 +155,13 @@ export const HouseholdsUsersTab: React.FC = () => {
 
                   {user.role === 'Guest' ? (
                     <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <span className="text-xs text-slate-600">Allowed Rooms:</span>
+                      <span className="text-xs text-slate-600">
+                        Allowed Rooms:
+                      </span>
                       {rooms.map((room) => {
-                        const permitted = user.allowedRoomIds.includes(room.getId());
+                        const permitted = user.allowedRoomIds.includes(
+                          room.getId(),
+                        );
                         return (
                           <label
                             key={room.getId()}
@@ -159,7 +172,10 @@ export const HouseholdsUsersTab: React.FC = () => {
                               checked={permitted}
                               onChange={() =>
                                 notifyFeedback(
-                                  hub.toggleGuestRoomPermission(user.id, room.getId())
+                                  hub.toggleGuestRoomPermission(
+                                    user.id,
+                                    room.getId(),
+                                  ),
                                 )
                               }
                             />
@@ -170,17 +186,21 @@ export const HouseholdsUsersTab: React.FC = () => {
                     </div>
                   ) : (
                     <p className="text-xs text-slate-600">
-                      Full access to all rooms in {activeHome.name}.
+                      {lastOwner
+                        ? 'Make another resident an owner before changing this role.'
+                        : 'Full access to all rooms.'}
                     </p>
                   )}
                 </div>
 
                 <div className="flex items-center gap-2">
                   <select
+                    aria-label={'Role for ' + user.name}
+                    disabled={lastOwner || activeUser.role !== 'Owner'}
                     value={user.role}
                     onChange={(e) =>
                       notifyFeedback(
-                        hub.updateUserRole(user.id, e.target.value as UserRole)
+                        hub.updateUserRole(user.id, e.target.value as UserRole),
                       )
                     }
                     className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs"
@@ -193,7 +213,9 @@ export const HouseholdsUsersTab: React.FC = () => {
                   <button
                     onClick={() => {
                       hub.switchActiveUser(user.id);
-                      notifyFeedback(`Now acting as "${user.name}" (${user.role}).`);
+                      notifyFeedback(
+                        `Now acting as "${user.name}" (${user.role}).`,
+                      );
                     }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 ${
                       isSelected
@@ -252,7 +274,7 @@ export const HouseholdsUsersTab: React.FC = () => {
                         setGuestRooms((prev) =>
                           e.target.checked
                             ? [...prev, r.getId()]
-                            : prev.filter((id) => id !== r.getId())
+                            : prev.filter((id) => id !== r.getId()),
                         )
                       }
                     />

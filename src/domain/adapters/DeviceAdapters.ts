@@ -31,9 +31,10 @@ export class BrandALightAdapter extends BaseDevice implements ILightDevice {
     name: string,
     roomId: string,
     eventBus: EventSubject,
-    private readonly vendorLight: BrandAVendorLight
+    private readonly vendorLight: BrandAVendorLight,
+    brand: BrandName = 'Philips'
   ) {
-    super(id, name, 'BrandA (Philips)', 'Light', roomId, eventBus);
+    super(id, name, brand, 'Light', roomId, eventBus);
   }
 
   public isOn(): boolean {
@@ -80,7 +81,7 @@ export class BrandBLightAdapter extends BaseDevice implements ILightDevice {
     eventBus: EventSubject,
     private readonly vendorLight: BrandBVendorLight
   ) {
-    super(id, name, 'BrandB (Xiaomi)', 'Light', roomId, eventBus);
+    super(id, name, 'Xiaomi', 'Light', roomId, eventBus);
   }
 
   public isOn(): boolean {
@@ -126,9 +127,10 @@ export class BrandAThermostatAdapter extends BaseDevice implements IThermostatDe
     name: string,
     roomId: string,
     eventBus: EventSubject,
-    private readonly vendorThermo: BrandAVendorThermostat
+    private readonly vendorThermo: BrandAVendorThermostat,
+    brand: BrandName = 'Philips'
   ) {
-    super(id, name, 'BrandA (Philips)', 'Thermostat', roomId, eventBus);
+    super(id, name, brand, 'Thermostat', roomId, eventBus);
   }
 
   public isOn(): boolean {
@@ -177,7 +179,7 @@ export class BrandBThermostatAdapter extends BaseDevice implements IThermostatDe
     eventBus: EventSubject,
     private readonly vendorThermo: BrandBVendorThermostat
   ) {
-    super(id, name, 'BrandB (Xiaomi)', 'Thermostat', roomId, eventBus);
+    super(id, name, 'Xiaomi', 'Thermostat', roomId, eventBus);
   }
 
   public isOn(): boolean {
@@ -226,9 +228,10 @@ export class BrandAPlugAdapter extends BaseDevice implements IPlugDevice {
     name: string,
     roomId: string,
     eventBus: EventSubject,
-    private readonly vendorPlug: BrandAVendorPlug
+    private readonly vendorPlug: BrandAVendorPlug,
+    brand: BrandName = 'Philips'
   ) {
-    super(id, name, 'BrandA (Philips)', 'Plug', roomId, eventBus);
+    super(id, name, brand, 'Plug', roomId, eventBus);
   }
 
   public isOn(): boolean {
@@ -269,7 +272,7 @@ export class BrandBPlugAdapter extends BaseDevice implements IPlugDevice {
     eventBus: EventSubject,
     private readonly vendorPlug: BrandBVendorPlug
   ) {
-    super(id, name, 'BrandB (Xiaomi)', 'Plug', roomId, eventBus);
+    super(id, name, 'Xiaomi', 'Plug', roomId, eventBus);
   }
 
   public isOn(): boolean {

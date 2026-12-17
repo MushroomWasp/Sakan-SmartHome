@@ -13,7 +13,6 @@ import {
   PanelsTopLeft,
   X,
   Menu,
-  Wifi,
 } from 'lucide-react';
 import { HubProvider, useHub } from './ui/HubContext';
 import { AutomationTab } from './ui/tabs/AutomationTab';
@@ -25,13 +24,13 @@ import { RoomsScenesTab } from './ui/tabs/RoomsScenesTab';
 import { Dashboard } from './ui/Dashboard';
 
 const pages = [
-  ['Dashboard', LayoutDashboard, Dashboard],
-  ['Rooms & Scenes', PanelsTopLeft, RoomsScenesTab],
-  ['Device Catalog', Cpu, DeviceCatalogTab],
+  ['Home', LayoutDashboard, Dashboard],
+  ['Rooms', PanelsTopLeft, RoomsScenesTab],
+  ['Devices', Cpu, DeviceCatalogTab],
   ['Automations', Workflow, AutomationTab],
   ['Monitoring', Activity, MonitoringAlertsTab],
   ['Energy', Zap, EnergyTab],
-  ['Households', Users, HouseholdsUsersTab],
+  ['People', Users, HouseholdsUsersTab],
 ] as const;
 
 function Shell() {
@@ -56,115 +55,91 @@ function Shell() {
         if (e.key === 'Escape') open(false);
       }}
     >
-      {menu && (
-        <button
-          className="shade"
-          aria-label="Dismiss menu"
-          onClick={() => open(false)}
-        />
-      )}
-      <aside className={menu ? 'shown' : ''}>
-        <div className="logo">
-          <span>
-            <House size={24} strokeWidth={2.5} />
-          </span>
-          Haven
-          <button
-            className="mobile"
-            aria-label="Close navigation"
-            onClick={() => open(false)}
-          >
-            <X />
-          </button>
-        </div>
-        <nav>
-          {pages.map(([label, Icon], i) => (
-            <React.Fragment key={label}>
-              {i === 0 && <small>Workspace</small>}
-              {i === 4 && <small>Management</small>}
-              <button
-                aria-current={i === page ? 'page' : undefined}
-                onClick={() => visit(i)}
-              >
-                <Icon size={19} />
-                {label}
-                {i === 4 && alerts > 0 && <b>{alerts}</b>}
-              </button>
-            </React.Fragment>
-          ))}
-        </nav>
-        <div className="sideEnd">
-          <button
-            aria-expanded={log}
-            onClick={() => {
-              toggle(!log);
-              open(false);
-              window.scrollTo(0, 0);
-            }}
-          >
-            <Code2 size={19} />
-            Pattern Log
-          </button>
-          <div>
-            <Wifi size={17} /> Simulation mode
-          </div>
-        </div>
-      </aside>
       <div className="workspace">
         <header>
-          <button
-            className="mobile"
-            aria-label="Navigation"
-            onClick={() => open(true)}
-          >
-            <Menu />
-          </button>
-          <h1>{title}</h1>
-          <label className="chooser">
-            <House size={17} />
-            <span>{home.name}</span>
-            <ChevronDown size={15} />
-            <select
-              aria-label="Household"
-              value={home.id}
-              onChange={(e) => hub.switchHousehold(e.target.value)}
-            >
-              {hub.getHouseholds().map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.name}
-                </option>
+          <div className="topbar">
+            <button className="logo" onClick={() => visit(0)}>
+              <span>
+                <House size={23} strokeWidth={2.4} />
+              </span>
+              Sakan
+            </button>
+            <nav className={menu ? 'shown' : ''} aria-label="Main">
+              {pages.map(([label, Icon], i) => (
+                <button
+                  key={label}
+                  aria-current={page === i ? 'page' : undefined}
+                  onClick={() => visit(i)}
+                >
+                  <Icon size={17} />
+                  {label}
+                </button>
               ))}
-            </select>
-          </label>
-          <button
-            className="bell"
-            aria-label={alerts + ' alerts'}
-            onClick={() => visit(4)}
-          >
-            <Bell size={20} />
-            {alerts > 0 && <b>{alerts}</b>}
-          </button>
-          <label className="chooser profile">
-            <strong>{name[0]}</strong>
-            <span>
-              {name}
-              <em>{user.role}</em>
-            </span>
-            <ChevronDown size={15} />
-            <select
-              aria-label="Active user"
-              value={user.id}
-              onChange={(e) => hub.switchActiveUser(e.target.value)}
+            </nav>
+            <label className="chooser homeChoice">
+              <House size={17} />
+              <span>{home.name}</span>
+              <ChevronDown size={15} />
+              <select
+                aria-label="Household"
+                value={home.id}
+                onChange={(e) => hub.switchHousehold(e.target.value)}
+              >
+                {hub.getHouseholds().map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              className="bell"
+              aria-label={alerts + ' alerts'}
+              onClick={() => visit(4)}
             >
-              {home.users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name.split(' (')[0]} · {u.role}
-                </option>
-              ))}
-            </select>
-          </label>
+              <Bell size={20} />
+              {alerts > 0 && <b>{alerts}</b>}
+            </button>
+            <label className="chooser profile">
+              <strong>{name[0]}</strong>
+              <span>
+                {name}
+                <em>{user.role}</em>
+              </span>
+              <ChevronDown size={15} />
+              <select
+                aria-label="Active user"
+                value={user.id}
+                onChange={(e) => hub.switchActiveUser(e.target.value)}
+              >
+                {home.users.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name.split(' (')[0]} · {u.role}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              className="mobile"
+              aria-expanded={menu}
+              aria-label="Navigation"
+              onClick={() => open(!menu)}
+            >
+              {menu ? <X /> : <Menu />}
+            </button>
+          </div>
         </header>
         <main>
+          <div className="row pageTitle">
+            <h1>{page === 0 ? 'Home overview' : title}</h1>
+            <button
+              className="link"
+              aria-expanded={log}
+              onClick={() => toggle(!log)}
+            >
+              <Code2 size={17} /> Pattern log
+            </button>
+          </div>
           {log && (
             <section className="trace">
               <button

@@ -6,7 +6,7 @@
 
 import type { IDeviceState, DeviceStatusName } from '../states/DeviceState';
 
-export type BrandName = 'BrandA (Philips)' | 'BrandB (Xiaomi)';
+export type BrandName = string;
 export type DeviceCategory = 'Light' | 'Thermostat' | 'Plug' | 'Sensor';
 export type SensorKind = 'Temperature' | 'Power' | 'Smoke';
 
@@ -21,6 +21,7 @@ export interface IDeviceComponent {
 
 export interface ISmartDevice extends IDeviceComponent {
   readonly brand: BrandName;
+  product?: import('../Catalog').Product;
   readonly category: DeviceCategory;
   roomId: string;
   isOn(): boolean;

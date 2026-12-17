@@ -1,3 +1,4 @@
+import { brands, products, type Brand, type Product } from './Catalog';
 // ============================================================================
 // GoF Pattern: FACADE (Structural)
 // Purpose: Provides a single, simple interface over all Smart Home subsystems
@@ -12,7 +13,11 @@ import {
   AutomationRuleBuilder,
   type ComparisonOperator,
 } from './builder/AutomationRuleBuilder';
-import { AlertMonitor, type AlertRecord, type AlertUrgency } from './chain/AlertChain';
+import {
+  AlertMonitor,
+  type AlertRecord,
+  type AlertUrgency,
+} from './chain/AlertChain';
 import {
   CommandInvoker,
   SceneMacroCommand,
@@ -71,7 +76,51 @@ export interface HouseholdContext {
 
 export class SmartHomeFacade {
   private readonly eventBus = new EventSubject();
-  private readonly factories: Record<BrandName, IDeviceFactory>;
+  private readonly factories = new Map<string, IDeviceFactory>();
+  private readonly brandList = [...brands];
+  private readonly types = [...products];
+  getBrands(): readonly Brand[] {
+    return this.brandList;
+  }
+  getDeviceTypes(): readonly Product[] {
+    return this.types;
+  }
+
+  addBrand(name: string, logo?: string) {
+    name = name.trim();
+    if (
+      !name ||
+      this.brandList.some((b) => b.name.toLowerCase() === name.toLowerCase())
+    )
+      return null;
+    const brand = { name, logo };
+    this.brandList.push(brand);
+    // Custom brands use the simulator's standard Celsius / percentage controls.
+    this.factories.set(name, new BrandADeviceFactory(this.eventBus, name));
+    this.notifyUI();
+    return brand;
+  }
+
+  addDeviceType(name: string, base: Product, photo?: string) {
+    name = name.trim();
+    if (
+      !name ||
+      !this.types.includes(base) ||
+      this.types.some((t) => t.name.toLowerCase() === name.toLowerCase())
+    )
+      return null;
+    const type = { ...base, name, photo: photo || base.photo };
+    this.types.push(type);
+    this.notifyUI();
+    return type;
+  }
+
+  isLastOwner(id: string) {
+    const owners = this.getActiveHousehold().users.filter(
+      (u) => u.role === 'Owner',
+    );
+    return owners.length === 1 && owners[0].id === id;
+  }
   private readonly invoker = new CommandInvoker();
   private readonly alertMonitor: AlertMonitor;
 
@@ -81,10 +130,14 @@ export class SmartHomeFacade {
   private patternTrace: string[] = [];
 
   constructor() {
-    this.factories = {
-      'BrandA (Philips)': new BrandADeviceFactory(this.eventBus),
-      'BrandB (Xiaomi)': new BrandBDeviceFactory(this.eventBus),
-    };
+    for (const { name } of this.brandList) {
+      this.factories.set(
+        name,
+        name === 'Xiaomi'
+          ? new BrandBDeviceFactory(this.eventBus)
+          : new BrandADeviceFactory(this.eventBus, name),
+      );
+    }
 
     // Critical emergencies in Chain of Responsibility automatically cut off high-watt plugs
     this.alertMonitor = new AlertMonitor(() => {
@@ -96,7 +149,7 @@ export class SmartHomeFacade {
         }
       }
       this.recordTrace(
-        '[Chain of Responsibility -> Command] CriticalAlertHandler shut off active Smart Plugs for safety.'
+        '[Chain of Responsibility -> Command] CriticalAlertHandler shut off active Smart Plugs for safety.',
       );
     });
 
@@ -149,15 +202,25 @@ export class SmartHomeFacade {
   public switchHousehold(householdId: string): void {
     if (this.homes.some((h) => h.household.id === householdId)) {
       this.activeHomeId = householdId;
-      this.recordTrace(`[Facade] Switched active household to "${this.getActiveHousehold().name}".`);
+      this.recordTrace(
+        `[Facade] Switched active household to "${this.getActiveHousehold().name}".`,
+      );
       this.notifyUI();
     }
   }
 
   public createHousehold(name: string, ownerName: string): Household {
     const id = `home-${Date.now()}`;
-    const room1 = new DeviceGroup(`room-${Date.now()}-1`, 'Main Living Room', 'Room');
-    const floor1 = new DeviceGroup(`floor-${Date.now()}-1`, 'Ground Floor', 'Floor');
+    const room1 = new DeviceGroup(
+      `room-${Date.now()}-1`,
+      'Main Living Room',
+      'Room',
+    );
+    const floor1 = new DeviceGroup(
+      `floor-${Date.now()}-1`,
+      'Ground Floor',
+      'Floor',
+    );
     floor1.add(room1);
 
     const homeRoot = new DeviceGroup(id, name, 'Home');
@@ -181,16 +244,16 @@ export class SmartHomeFacade {
     };
 
     // Add one starter light via Abstract Factory
-    const starterLight = this.factories['BrandA (Philips)'].createLight(
-      `dev-${Date.now()}`,
-      'Main Ceiling Light',
-      room1.getId()
-    );
+    const starterLight = this.factories
+      .get('Philips')!
+      .createLight(`dev-${Date.now()}`, 'Main Lamp', room1.getId());
     room1.add(starterLight);
 
     this.homes.push(ctx);
     this.activeHomeId = id;
-    this.recordTrace(`[Facade -> Composite] Created new household "${name}" with owner "${ownerName}".`);
+    this.recordTrace(
+      `[Facade -> Composite] Created new household "${name}" with owner "${ownerName}".`,
+    );
     this.notifyUI();
     return ctx.household;
   }
@@ -209,13 +272,17 @@ export class SmartHomeFacade {
     if (user) {
       ctx.activeUserId = user.id;
       this.recordTrace(
-        `[Proxy] Active user switched to "${user.name}" (Role: ${user.role}).`
+        `[Proxy] Active user switched to "${user.name}" (Role: ${user.role}).`,
       );
       this.notifyUI();
     }
   }
 
-  public registerUser(name: string, role: UserRole, allowedRoomIds: string[]): string {
+  public registerUser(
+    name: string,
+    role: UserRole,
+    allowedRoomIds: string[],
+  ): string {
     const actor = this.getActiveUser();
     if (actor.role !== 'Owner') {
       return `Only an Owner can register new household users (current role: ${actor.role}).`;
@@ -228,7 +295,9 @@ export class SmartHomeFacade {
       allowedRoomIds,
     };
     ctx.household.users.push(newUser);
-    this.recordTrace(`[Proxy] Owner registered user "${name}" with role ${role}.`);
+    this.recordTrace(
+      `[Proxy] Owner registered user "${name}" with role ${role}.`,
+    );
     this.notifyUI();
     return `User "${name}" (${role}) added to ${ctx.household.name}.`;
   }
@@ -241,6 +310,9 @@ export class SmartHomeFacade {
     const ctx = this.getCurrentContext();
     const target = ctx.household.users.find((u) => u.id === userId);
     if (!target) return 'User not found.';
+    if (newRole !== 'Owner' && this.isLastOwner(userId)) {
+      return 'Every household needs an owner. Make another resident an owner first.';
+    }
     target.role = newRole;
     this.recordTrace(`[Proxy] Updated "${target.name}" role to ${newRole}.`);
     this.notifyUI();
@@ -257,11 +329,15 @@ export class SmartHomeFacade {
     if (!target) return 'User not found.';
 
     if (target.allowedRoomIds.includes(roomId)) {
-      target.allowedRoomIds = target.allowedRoomIds.filter((id) => id !== roomId);
+      target.allowedRoomIds = target.allowedRoomIds.filter(
+        (id) => id !== roomId,
+      );
     } else {
       target.allowedRoomIds = [...target.allowedRoomIds, roomId];
     }
-    this.recordTrace(`[Proxy] Updated Guest room whitelist for "${target.name}".`);
+    this.recordTrace(
+      `[Proxy] Updated Guest room whitelist for "${target.name}".`,
+    );
     this.notifyUI();
     return `Updated allowed rooms for ${target.name}.`;
   }
@@ -271,7 +347,7 @@ export class SmartHomeFacade {
     return new DeviceAccessProxy(
       component,
       () => this.getActiveUser(),
-      this.eventBus
+      this.eventBus,
     );
   }
 
@@ -281,42 +357,65 @@ export class SmartHomeFacade {
     brand: BrandName;
     category: DeviceCategory;
     roomId: string;
+    product?: Product;
     sensorKind?: SensorKind;
     loadWatts?: number;
   }): ISmartDevice {
-    const factory = this.factories[params.brand];
+    if (params.product && params.product.category !== params.category)
+      throw new Error('Device controls must match the selected type.');
+    const legacy =
+      params.brand === 'BrandA (Philips)'
+        ? 'Philips'
+        : params.brand === 'BrandB (Xiaomi)'
+          ? 'Xiaomi'
+          : params.brand;
+    const factory =
+      this.factories.get(params.brand) ?? this.factories.get(legacy);
+    if (!factory || !this.getRooms().some((r) => r.getId() === params.roomId))
+      throw new Error('Choose a valid brand and room.');
     const id = `dev-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
     let device: ISmartDevice;
 
+    const kind =
+      params.product?.sensorKind ?? params.sensorKind ?? 'Temperature';
     if (params.category === 'Light') {
       device = factory.createLight(id, params.name, params.roomId);
     } else if (params.category === 'Thermostat') {
       device = factory.createThermostat(id, params.name, params.roomId);
     } else if (params.category === 'Plug') {
-      device = factory.createPlug(id, params.name, params.roomId, params.loadWatts ?? 200);
+      device = factory.createPlug(
+        id,
+        params.name,
+        params.roomId,
+        params.loadWatts ?? params.product?.watts ?? 200,
+      );
     } else {
       device = factory.createSensor(
         id,
         params.name,
         params.roomId,
-        params.sensorKind ?? 'Temperature',
-        params.sensorKind === 'Power' ? 450 : params.sensorKind === 'Smoke' ? 0 : 24
+        kind,
+        kind === 'Power' ? 450 : kind === 'Smoke' ? 0 : 24,
       );
     }
 
+    device.product = params.product;
     const room = this.findGroupById(params.roomId);
     if (room) {
       room.add(device);
     }
     this.recalculateReferenceWatts();
     this.recordTrace(
-      `[Abstract Factory -> Adapter -> Composite] Registered ${params.brand} ${params.category} "${params.name}".`
+      `[Abstract Factory -> Adapter -> Composite] Registered ${params.brand} ${params.category} "${params.name}".`,
     );
     this.notifyUI();
     return device;
   }
 
-  public setDeviceConnectionState(deviceId: string, status: DeviceStatusName): string {
+  public setDeviceConnectionState(
+    deviceId: string,
+    status: DeviceStatusName,
+  ): string {
     const device = this.findDeviceById(deviceId);
     if (!device) return 'Device not found.';
 
@@ -325,7 +424,7 @@ export class SmartHomeFacade {
     else device.setState(new FaultState());
 
     this.recordTrace(
-      `[State -> Observer] "${device.getName()}" transitioned to ${status}State.`
+      `[State -> Observer] "${device.getName()}" transitioned to ${status}State.`,
     );
     this.notifyUI();
     return `${device.getName()} is now ${status}.`;
@@ -335,10 +434,14 @@ export class SmartHomeFacade {
     const dev = this.findDeviceById(deviceId);
     if (!dev || dev.category !== 'Light') return 'Light not found.';
     const proxy = this.wrapWithProxy(dev);
-    const cmd = new SetBrightnessCommand(dev as ILightDevice, brightness, proxy);
+    const cmd = new SetBrightnessCommand(
+      dev as ILightDevice,
+      brightness,
+      proxy,
+    );
     const rec = this.invoker.executeCommand(cmd, this.getActiveUser().name);
     this.recordTrace(
-      `[Proxy -> Command -> Adapter] ${this.getActiveUser().name}: ${rec.result}`
+      `[Proxy -> Command -> Adapter] ${this.getActiveUser().name}: ${rec.result}`,
     );
     this.notifyUI();
     return rec.result;
@@ -348,10 +451,14 @@ export class SmartHomeFacade {
     const dev = this.findDeviceById(deviceId);
     if (!dev || dev.category !== 'Thermostat') return 'Thermostat not found.';
     const proxy = this.wrapWithProxy(dev);
-    const cmd = new SetTemperatureCommand(dev as IThermostatDevice, celsius, proxy);
+    const cmd = new SetTemperatureCommand(
+      dev as IThermostatDevice,
+      celsius,
+      proxy,
+    );
     const rec = this.invoker.executeCommand(cmd, this.getActiveUser().name);
     this.recordTrace(
-      `[Proxy -> Command -> Adapter] ${this.getActiveUser().name}: ${rec.result}`
+      `[Proxy -> Command -> Adapter] ${this.getActiveUser().name}: ${rec.result}`,
     );
     this.notifyUI();
     return rec.result;
@@ -365,14 +472,20 @@ export class SmartHomeFacade {
   public getFloors(): DeviceGroup[] {
     return this.getHomeHierarchy()
       .getChildren()
-      .filter((c): c is DeviceGroup => c instanceof DeviceGroup && c.level === 'Floor');
+      .filter(
+        (c): c is DeviceGroup =>
+          c instanceof DeviceGroup && c.level === 'Floor',
+      );
   }
 
   public getRooms(): DeviceGroup[] {
     return this.getFloors().flatMap((floor) =>
       floor
         .getChildren()
-        .filter((c): c is DeviceGroup => c instanceof DeviceGroup && c.level === 'Room')
+        .filter(
+          (c): c is DeviceGroup =>
+            c instanceof DeviceGroup && c.level === 'Room',
+        ),
     );
   }
 
@@ -382,16 +495,51 @@ export class SmartHomeFacade {
 
   public getSensors(): ISensorDevice[] {
     return this.getAllDevices().filter(
-      (d): d is ISensorDevice => d.category === 'Sensor'
+      (d): d is ISensorDevice => d.category === 'Sensor',
     );
   }
 
+  private nextPlaceId = 1;
+  public createFloor(name: string) {
+    name = name.trim();
+    if (
+      !name ||
+      this.getFloors().some(
+        (f) => f.getName().toLowerCase() === name.toLowerCase(),
+      )
+    )
+      return null;
+    const floor = new DeviceGroup(
+      'floor-added-' + this.nextPlaceId++,
+      name,
+      'Floor',
+    );
+    this.getHomeHierarchy().add(floor);
+    this.recordTrace('[Composite] Added floor ' + name);
+    this.notifyUI();
+    return floor;
+  }
   public createRoom(floorId: string, roomName: string): DeviceGroup | null {
     const floor = this.findGroupById(floorId);
-    if (!floor) return null;
-    const room = new DeviceGroup(`room-${Date.now()}`, roomName, 'Room');
+    roomName = roomName.trim();
+    if (
+      !floor ||
+      floor.level !== 'Floor' ||
+      !roomName ||
+      this.getRooms().some(
+        (r) => r.getName().toLowerCase() === roomName.toLowerCase(),
+      )
+    )
+      return null;
+    const room = new DeviceGroup(
+      'room-added-' + this.nextPlaceId++,
+      roomName,
+      'Room',
+    );
     floor.add(room);
-    this.recordTrace(`[Composite] Added Room "${roomName}" under "${floor.getName()}".`);
+    this.recordTrace(
+      `[Composite] Added Room "${roomName}" under "${floor.getName()}".`,
+    );
     this.notifyUI();
     return room;
   }
@@ -399,7 +547,7 @@ export class SmartHomeFacade {
   public createNestedDeviceGroup(
     roomId: string,
     groupName: string,
-    deviceIds: string[]
+    deviceIds: string[],
   ): DeviceGroup | null {
     const room = this.findGroupById(roomId);
     if (!room) return null;
@@ -416,7 +564,7 @@ export class SmartHomeFacade {
     }
     room.add(subGroup);
     this.recordTrace(
-      `[Composite] Created nested group "${groupName}" with ${deviceIds.length} device(s) inside "${room.getName()}".`
+      `[Composite] Created nested group "${groupName}" with ${deviceIds.length} device(s) inside "${room.getName()}".`,
     );
     this.notifyUI();
     return subGroup;
@@ -434,7 +582,7 @@ export class SmartHomeFacade {
 
     const rec = this.invoker.executeCommand(cmd, this.getActiveUser().name);
     this.recordTrace(
-      `[Proxy -> Command -> Composite/State] ${this.getActiveUser().name}: ${rec.result}`
+      `[Proxy -> Command -> Composite/State] ${this.getActiveUser().name}: ${rec.result}`,
     );
     this.notifyUI();
     return rec.result;
@@ -450,7 +598,7 @@ export class SmartHomeFacade {
 
     const rec = this.invoker.executeCommand(scene, this.getActiveUser().name);
     this.recordTrace(
-      `[Command (MacroCommand) -> Proxy] ${this.getActiveUser().name}: ${rec.result}`
+      `[Command (MacroCommand) -> Proxy] ${this.getActiveUser().name}: ${rec.result}`,
     );
     this.notifyUI();
     return rec.result;
@@ -459,25 +607,30 @@ export class SmartHomeFacade {
   public createCustomScene(
     name: string,
     summary: string,
-    actions: Array<{ componentId: string; turnOn: boolean }>
+    actions: Array<{ componentId: string; turnOn: boolean }>,
   ): SceneMacroCommand {
     const commands: ICommand[] = [];
     for (const act of actions) {
       const target =
-        this.findGroupById(act.componentId) ?? this.findDeviceById(act.componentId);
+        this.findGroupById(act.componentId) ??
+        this.findDeviceById(act.componentId);
       if (target) {
         const proxy = this.wrapWithProxy(target);
-        commands.push(act.turnOn ? new TurnOnCommand(proxy) : new TurnOffCommand(proxy));
+        commands.push(
+          act.turnOn ? new TurnOnCommand(proxy) : new TurnOffCommand(proxy),
+        );
       }
     }
     const scene = new SceneMacroCommand(
       `scene-${Date.now()}`,
       name,
       summary,
-      commands
+      commands,
     );
     this.getCurrentContext().scenes.push(scene);
-    this.recordTrace(`[Command] Created custom Scene "${name}" with ${commands.length} actions.`);
+    this.recordTrace(
+      `[Command] Created custom Scene "${name}" with ${commands.length} actions.`,
+    );
     this.notifyUI();
     return scene;
   }
@@ -517,7 +670,7 @@ export class SmartHomeFacade {
         params.sensorId,
         sensor?.getName() ?? 'Sensor',
         params.operator,
-        params.threshold
+        params.threshold,
       );
     }
 
@@ -527,7 +680,9 @@ export class SmartHomeFacade {
 
     const rule = builder.build();
     this.getCurrentContext().automationEngine.addRule(rule);
-    this.recordTrace(`[Builder] Built and registered AutomationRule "${rule.name}".`);
+    this.recordTrace(
+      `[Builder] Built and registered AutomationRule "${rule.name}".`,
+    );
     this.notifyUI();
     return rule;
   }
@@ -544,9 +699,10 @@ export class SmartHomeFacade {
   }
 
   public simulateScheduledTime(timeHHMM: string): string {
-    const count = this.getCurrentContext().automationEngine.triggerScheduledTime(timeHHMM);
+    const count =
+      this.getCurrentContext().automationEngine.triggerScheduledTime(timeHHMM);
     this.recordTrace(
-      `[Command] Simulated clock at ${timeHHMM} -> ${count} scheduled rule(s) executed.`
+      `[Command] Simulated clock at ${timeHHMM} -> ${count} scheduled rule(s) executed.`,
     );
     this.notifyUI();
     return count > 0
@@ -565,7 +721,9 @@ export class SmartHomeFacade {
   public undoLastCommand(): string {
     const rec = this.invoker.undoLast(this.getActiveUser().name);
     if (!rec) return 'No command available to undo.';
-    this.recordTrace(`[Command] ${this.getActiveUser().name} executed UNDO: ${rec.result}`);
+    this.recordTrace(
+      `[Command] ${this.getActiveUser().name} executed UNDO: ${rec.result}`,
+    );
     this.notifyUI();
     return rec.result;
   }
@@ -575,9 +733,7 @@ export class SmartHomeFacade {
     const dev = this.findDeviceById(sensorId);
     if (!dev || dev.category !== 'Sensor') return 'Sensor not found.';
     const result = (dev as ISensorDevice).updateReading(newValue);
-    this.recordTrace(
-      `[Observer -> AutomationEngine & AlertChain] ${result}`
-    );
+    this.recordTrace(`[Observer -> AutomationEngine & AlertChain] ${result}`);
     this.notifyUI();
     return result;
   }
@@ -586,10 +742,14 @@ export class SmartHomeFacade {
     return this.alertMonitor.getAlerts();
   }
 
-  public triggerManualAlert(urgency: AlertUrgency, title: string, details: string): AlertRecord {
+  public triggerManualAlert(
+    urgency: AlertUrgency,
+    title: string,
+    details: string,
+  ): AlertRecord {
     const alert = this.alertMonitor.raiseAlert(urgency, title, details);
     this.recordTrace(
-      `[Chain of Responsibility] Routed ${urgency} alert via ${alert.handledBy} -> ${alert.routedTo}.`
+      `[Chain of Responsibility] Routed ${urgency} alert via ${alert.handledBy} -> ${alert.routedTo}.`,
     );
     this.notifyUI();
     return alert;
@@ -616,7 +776,9 @@ export class SmartHomeFacade {
 
     const ctx = this.getCurrentContext();
     const result = ctx.energyManager.setStrategy(policy, this.getAllDevices());
-    this.recordTrace(`[Strategy -> Composite] Switched to ${policy}Strategy: ${result}`);
+    this.recordTrace(
+      `[Strategy -> Composite] Switched to ${policy}Strategy: ${result}`,
+    );
     this.notifyUI();
     return result;
   }
@@ -662,7 +824,8 @@ export class SmartHomeFacade {
     for (const dev of ctx.homeGroup.getDevices()) {
       if (dev.category === 'Light') maxPotential += 12;
       else if (dev.category === 'Thermostat') maxPotential += 850;
-      else if (dev.category === 'Plug') maxPotential += (dev as IPlugDevice).getLoadWatts();
+      else if (dev.category === 'Plug')
+        maxPotential += (dev as IPlugDevice).getLoadWatts();
       else maxPotential += 2;
     }
     ctx.referenceComfortWatts = Math.max(450, maxPotential);
@@ -672,12 +835,20 @@ export class SmartHomeFacade {
   private seedDefaultHomes(): void {
     // === HOME 1: Main Family Villa ===
     const home1Root = new DeviceGroup('home-1', 'Cairo Family Villa', 'Home');
-    const groundFloor = new DeviceGroup('floor-ground', 'Ground Floor', 'Floor');
+    const groundFloor = new DeviceGroup(
+      'floor-ground',
+      'Ground Floor',
+      'Floor',
+    );
     const firstFloor = new DeviceGroup('floor-first', 'First Floor', 'Floor');
 
     const livingRoom = new DeviceGroup('room-living', 'Living Room', 'Room');
     const kitchen = new DeviceGroup('room-kitchen', 'Kitchen', 'Room');
-    const masterBedroom = new DeviceGroup('room-master', 'Master Bedroom', 'Room');
+    const masterBedroom = new DeviceGroup(
+      'room-master',
+      'Master Bedroom',
+      'Room',
+    );
 
     groundFloor.add(livingRoom);
     groundFloor.add(kitchen);
@@ -685,48 +856,87 @@ export class SmartHomeFacade {
     home1Root.add(groundFloor);
     home1Root.add(firstFloor);
 
-    const brandA = this.factories['BrandA (Philips)'];
-    const brandB = this.factories['BrandB (Xiaomi)'];
+    const brandA = this.factories.get('Philips')!;
+    const brandB = this.factories.get('Xiaomi')!;
 
     // Nested group inside Living Room ("Ceiling Lights Group")
     const ceilingLightsGroup = new DeviceGroup(
       'grp-living-lights',
-      'Living Ceiling Lights',
-      'Group'
+      'Living Room Lamps',
+      'Group',
     );
-    const mainLight = brandA.createLight('dev-l1', 'Sofa Spotlight', livingRoom.getId());
-    const tvWallLight = brandB.createLight('dev-l2', 'TV Ambient Strip', livingRoom.getId());
+    const mainLight = brandA.createLight(
+      'dev-l1',
+      'Table Lamp',
+      livingRoom.getId(),
+    );
+    const tvWallLight = brandB.createLight(
+      'dev-l2',
+      'Mood Light',
+      livingRoom.getId(),
+    );
     ceilingLightsGroup.add(mainLight);
     ceilingLightsGroup.add(tvWallLight);
 
-    const livingAC = brandA.createThermostat('dev-t1', 'Living Room AC', livingRoom.getId());
+    const samsung = this.factories.get('Samsung')!;
+    const livingAC = samsung.createThermostat(
+      'dev-t1',
+      'Air Conditioner',
+      livingRoom.getId(),
+    );
     const livingTempSensor = brandB.createSensor(
       'dev-s1',
-      'Living Temp Sensor',
+      'Room Thermometer',
       livingRoom.getId(),
       'Temperature',
-      25
+      25,
     );
+    const tv = samsung.createPlug(
+      'dev-tv',
+      'Smart TV',
+      livingRoom.getId(),
+      110,
+    );
+    const fridge = samsung.createPlug(
+      'dev-fridge',
+      'Refrigerator',
+      kitchen.getId(),
+      150,
+    );
+    tv.product = products.find((p) => p.name === 'Television');
+    fridge.product = products.find((p) => p.name === 'Refrigerator');
+    tvWallLight.product = products.find((p) => p.name === 'Mood light');
     livingRoom.add(ceilingLightsGroup);
+    livingRoom.add(tv);
+    kitchen.add(fridge);
     livingRoom.add(livingAC);
     livingRoom.add(livingTempSensor);
 
     // Kitchen devices
-    const kitchenLight = brandA.createLight('dev-l3', 'Kitchen Counter Light', kitchen.getId());
-    const kettlePlug = brandB.createPlug('dev-p1', 'Coffee & Kettle Plug', kitchen.getId(), 450);
+    const kitchenLight = brandA.createLight(
+      'dev-l3',
+      'Kitchen Lamp',
+      kitchen.getId(),
+    );
+    const kettlePlug = brandB.createPlug(
+      'dev-p1',
+      'Smart Plug',
+      kitchen.getId(),
+      450,
+    );
     const smokeSensor = brandA.createSensor(
       'dev-s2',
-      'Kitchen Smoke Sensor',
+      'Smoke Alarm',
       kitchen.getId(),
       'Smoke',
-      5
+      5,
     );
     const powerSensor = brandB.createSensor(
       'dev-s3',
-      'Main Power Meter',
+      'Energy Meter',
       kitchen.getId(),
       'Power',
-      1150
+      1150,
     );
     kitchen.add(kitchenLight);
     kitchen.add(kettlePlug);
@@ -734,31 +944,37 @@ export class SmartHomeFacade {
     kitchen.add(powerSensor);
 
     // Master Bedroom devices (BrandB Thermostat uses Fahrenheit internally -> Adapted!)
-    const bedroomLight = brandB.createLight('dev-l4', 'Bedside Lamp', masterBedroom.getId());
+    const bedroomLight = brandB.createLight(
+      'dev-l4',
+      'Bedside Lamp',
+      masterBedroom.getId(),
+    );
     const bedroomAC = brandB.createThermostat(
       'dev-t2',
-      'Master Bedroom AC',
-      masterBedroom.getId()
+      'Bedroom AC',
+      masterBedroom.getId(),
     );
+    bedroomLight.product = products.find((p) => p.name === 'Bedside lamp');
+    kitchenLight.product = products.find((p) => p.name === 'Floor lamp');
     masterBedroom.add(bedroomLight);
     masterBedroom.add(bedroomAC);
 
     const usersHome1: UserAccount[] = [
       {
         id: 'user-owner',
-        name: 'Omar (Owner)',
+        name: 'Omar',
         role: 'Owner',
         allowedRoomIds: ['room-living', 'room-kitchen', 'room-master'],
       },
       {
         id: 'user-member',
-        name: 'Sara (Member)',
+        name: 'Sara',
         role: 'Member',
         allowedRoomIds: ['room-living', 'room-kitchen', 'room-master'],
       },
       {
         id: 'user-guest',
-        name: 'Ali (Guest)',
+        name: 'Ali',
         role: 'Guest',
         allowedRoomIds: ['room-living'], // Restricted strictly to Living Room!
       },
@@ -776,9 +992,9 @@ export class SmartHomeFacade {
 
     const midnightLightsOffRule = new AutomationRuleBuilder()
       .setId('rule-2')
-      .setName('Night Lights Off (23:00)')
+      .setName('Living Room Lamps Off (23:00)')
       .onDailySchedule('23:00')
-      .thenExecute(new TurnOffCommand(groundFloor))
+      .thenExecute(new TurnOffCommand(ceilingLightsGroup))
       .build();
 
     engine1.addRule(hotRoomRule);
@@ -806,49 +1022,78 @@ export class SmartHomeFacade {
       new SceneMacroCommand(
         'scene-goodnight',
         'Good Night',
-        'Turns off Ground Floor lights/plugs, dims Bedside Lamp to 25%, sets Bedroom AC to 24°C.',
+        'Switches off downstairs lamps, TV and smart plug, dims Bedside Lamp to 25%, sets Bedroom AC to 24°C.',
         [
-          new TurnOffCommand(this.wrapWithProxy(groundFloor)),
+          new TurnOffCommand(this.wrapWithProxy(ceilingLightsGroup)),
+          new TurnOffCommand(this.wrapWithProxy(kitchenLight)),
+          new TurnOffCommand(this.wrapWithProxy(kettlePlug)),
+          new TurnOffCommand(this.wrapWithProxy(tv)),
           new TurnOnCommand(this.wrapWithProxy(bedroomLight)),
-          new SetBrightnessCommand(bedroomLight, 25, this.wrapWithProxy(bedroomLight)),
-          new SetTemperatureCommand(bedroomAC, 24, this.wrapWithProxy(bedroomAC)),
-        ]
+          new SetBrightnessCommand(
+            bedroomLight,
+            25,
+            this.wrapWithProxy(bedroomLight),
+          ),
+          new SetTemperatureCommand(
+            bedroomAC,
+            24,
+            this.wrapWithProxy(bedroomAC),
+          ),
+        ],
       ),
       new SceneMacroCommand(
         'scene-away',
         'Away Mode',
-        'Turns off all Ground & First Floor lights/plugs while keeping security sensors active.',
+        'Switches off lamps, the TV and smart plug. Keeps the refrigerator running.',
         [
           new TurnOffCommand(this.wrapWithProxy(ceilingLightsGroup)),
           new TurnOffCommand(this.wrapWithProxy(kitchenLight)),
           new TurnOffCommand(this.wrapWithProxy(kettlePlug)),
           new TurnOffCommand(this.wrapWithProxy(bedroomLight)),
+          new TurnOffCommand(this.wrapWithProxy(tv)),
           new SetTemperatureCommand(livingAC, 27, this.wrapWithProxy(livingAC)),
-        ]
+        ],
       ),
       new SceneMacroCommand(
         'scene-movie',
         'Movie Night',
-        'Dims Living Ceiling Lights to 20% and cools Living Room AC to 21°C.',
+        'Turns on the TV, dims the lamps to 20% and cools Living Room AC to 21°C.',
         [
           new TurnOnCommand(this.wrapWithProxy(ceilingLightsGroup)),
-          new SetBrightnessCommand(mainLight, 20, this.wrapWithProxy(mainLight)),
-          new SetBrightnessCommand(tvWallLight, 20, this.wrapWithProxy(tvWallLight)),
+          new TurnOnCommand(this.wrapWithProxy(tv)),
+          new SetBrightnessCommand(
+            mainLight,
+            20,
+            this.wrapWithProxy(mainLight),
+          ),
+          new SetBrightnessCommand(
+            tvWallLight,
+            20,
+            this.wrapWithProxy(tvWallLight),
+          ),
           new SetTemperatureCommand(livingAC, 21, this.wrapWithProxy(livingAC)),
-        ]
-      )
+        ],
+      ),
     );
     this.recalculateReferenceWatts();
 
     // === HOME 2: Coastal Vacation Home (demonstrates multi-home management) ===
     const home2Root = new DeviceGroup('home-2', 'North Coast Chalet', 'Home');
     const chaletFloor = new DeviceGroup('floor-chalet', 'Main Level', 'Floor');
-    const loungeRoom = new DeviceGroup('room-lounge', 'Sea View Lounge', 'Room');
+    const loungeRoom = new DeviceGroup(
+      'room-lounge',
+      'Sea View Lounge',
+      'Room',
+    );
     chaletFloor.add(loungeRoom);
     home2Root.add(chaletFloor);
 
-    loungeRoom.add(brandA.createLight('dev-c1', 'Patio Lanterns', loungeRoom.getId()));
-    loungeRoom.add(brandB.createThermostat('dev-c2', 'Lounge Climate Unit', loungeRoom.getId()));
+    loungeRoom.add(
+      brandA.createLight('dev-c1', 'Patio Lamp', loungeRoom.getId()),
+    );
+    loungeRoom.add(
+      brandB.createThermostat('dev-c2', 'Lounge AC', loungeRoom.getId()),
+    );
 
     const ctx2: HouseholdContext = {
       household: {
@@ -857,13 +1102,13 @@ export class SmartHomeFacade {
         users: [
           {
             id: 'user-c-owner',
-            name: 'Omar (Owner)',
+            name: 'Omar',
             role: 'Owner',
             allowedRoomIds: ['room-lounge'],
           },
           {
             id: 'user-c-guest',
-            name: 'Ramy (Weekend Guest)',
+            name: 'Ramy',
             role: 'Guest',
             allowedRoomIds: ['room-lounge'],
           },
@@ -878,6 +1123,8 @@ export class SmartHomeFacade {
     };
     this.homes.push(ctx2);
 
-    this.recordTrace('[Facade] Smart Home Hub initialized with 2 households and 11 GoF patterns.');
+    this.recordTrace(
+      '[Facade] Smart Home Hub initialized with 2 households and 11 GoF patterns.',
+    );
   }
 }

@@ -75,12 +75,12 @@ export class EcoEnergyStrategy implements IEnergyStrategy {
 export class AwayEnergyStrategy implements IEnergyStrategy {
   public readonly name: EnergyPolicyName = 'Away';
   public readonly description =
-    'Maximum savings: Turns off lights & plugs, puts AC in 28°C standby, keeps sensors active (~58% savings).';
+    'Maximum savings: Turns off lights & nonessential plugs, puts AC in 28°C standby, keeps sensors active (~58% savings).';
 
   public applyPolicy(devices: ISmartDevice[]): string {
     for (const dev of devices) {
       if (dev.getStatusName() !== 'Online') continue;
-      if (dev.category === 'Light' || dev.category === 'Plug') {
+      if (dev.category === 'Light' || (dev.category === 'Plug' && !dev.product?.keepPowered)) {
         dev.turnOff();
       } else if (dev.category === 'Thermostat' && dev.isOn()) {
         (dev as IThermostatDevice).setTemperatureCelsius(28);
