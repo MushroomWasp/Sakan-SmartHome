@@ -1069,7 +1069,7 @@ export class SmartHomeFacade {
     const ctx1: HouseholdContext = {
       household: {
         id: 'home-1',
-        name: 'Cairo Family Villa',
+        name: 'Sakan My Lovely Home',
         users: usersHome1,
       },
       activeUserId: 'user-owner',
@@ -1164,7 +1164,7 @@ export class SmartHomeFacade {
     const ctx2: HouseholdContext = {
       household: {
         id: 'home-2',
-        name: 'North Coast Chalet',
+        name: 'Sakan Villa',
         users: [
           {
             id: 'user-c-owner',

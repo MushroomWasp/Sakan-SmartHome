@@ -231,7 +231,7 @@ function Shell() {
               onClick={() => visit(next ? page + 1 : 0)}
             >
               {next ? <ArrowDown size={19} /> : <ArrowUp size={19} />}
-              <span>{next ? 'Scroll to continue' : 'Back to start'}</span>
+              <span>{next ? 'Next page' : 'Back to start'}</span>
               <strong>{next?.[0] ?? 'Home'}</strong>
               <ChevronRight size={17} />
             </button>
